@@ -2,7 +2,8 @@
 // With the keyboard, a stand-in finger works whatever has the focus.
 import { THINGS } from "./data/things.js";
 import { nudge, readyGroups } from "./sim/game.js";
-import { find, handleOf, inReach } from "./sim/works.js";
+import { find, handleOf, inReach, landingOf, plain, ROD, rodInReach } from "./sim/works.js";
+import { handOnRod } from "./sim/rodhand.js";
 import { HOME, WATER } from "./sim/fishing.js";
 import { toWorld } from "./render/view.js";
 import { clamp } from "./sim/rng.js";
@@ -72,10 +73,23 @@ function places(game) {
     if (thing.kind === "hand" && !lesson) list.push({ id: thing.id, part: "glove", x: thing.x - 20, y: thing.y, r: 17 });
     list.push({ id: thing.id, part: "handle", ...handle });
   }
+  if (teacher && !lesson.started && rodInReach(teacher)) list.push({ id: "rod", part: "rod", ...ROD });
   if (!lesson) for (const group of readyGroups(game)) list.push({ id: `lamp${group.key}`, part: "lamp", ...group.lamp, r: 24 });
   return list.sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x);
 }
 const same = (focus) => (place) => focus && place.id === focus.id && place.part === focus.part;
+// What a keyboard player's flick is aimed at: the arrow keys choose, and it starts on the farthest catcher.
+function flickTarget(input, game, thing, across, along) {
+  const good = { ...(thing.tray[0] || plain(1)), flown: true };
+  const list = game.works.things.filter((other) => other !== thing && landingOf(game.works, { ...thing, aim: [other.x - thing.x, other.y - thing.y] }, good).to === other);
+  const far = (other) => Math.hypot(other.x - thing.x, other.y - thing.y);
+  if (across || along) {
+    const along1 = (other) => ((other.x - thing.x) * across + (other.y - thing.y) * along) / far(other);
+    const best = list.toSorted((a, b) => along1(b) - along1(a))[0];
+    if (best && along1(best) > 0.3) input.target = best.id;
+  }
+  return list.find((other) => other.id === input.target) || list.toSorted((a, b) => far(b) - far(a))[0] || { id: null, x: 200, y: 330 };
+}
 function cycle(input, game, step) {
   const list = places(game);
   const at = list.findIndex(same(input.focus));
@@ -100,7 +114,11 @@ export function readPointers(input, game) {
   const press = keys.has("Space") || keys.has("Enter");
   const across = (keys.has("ArrowRight") || keys.has("KeyD") ? 1 : 0) - (keys.has("ArrowLeft") || keys.has("KeyA") ? 1 : 0);
   const along = (keys.has("ArrowDown") || keys.has("KeyS") ? 1 : 0) - (keys.has("ArrowUp") || keys.has("KeyW") ? 1 : 0);
-  const focus = rod.state === "fight" ? null : focusPlace(input, game);
+  if (game.lesson?.rod && input.focus && input.work > 1) input.focus = null;
+  const focus = rod.state === "fight" && !handOnRod(game) ? null : focusPlace(input, game);
+  const focused = focus?.part === "handle" ? find(game.works, focus.id) : null;
+  const flicking = focused && handleOf(focused).type === "flick" ? focused : null;
+  input.throwAt = flicking ? flickTarget(input, game, flicking, press ? across : 0, press ? along : 0) : null;
   if (focus && (across || along) && !press && typeof focus.id === "number") nudge(game, focus.id, across * 3, along * 3);
   if (!focus && rod.state !== "fight") {
     aim.x = clamp(aim.x + across * 4.2, WATER.left, WATER.right);
@@ -109,7 +127,7 @@ export function readPointers(input, game) {
   if (press && !input.working) input.work = 0;
   if (press) {
     let { x, y } = aim;
-    if (rod.state === "fight") [x, y] = [HOME.x + across * 130, 400];
+    if (rod.state === "fight" && !focus) [x, y] = [HOME.x + across * 130, 400];
     else if (focus) {
       [x, y] = [focus.x, focus.y];
       const type = focus.part === "handle" && THINGS[find(game.works, focus.id)?.kind]?.handle.type;
@@ -118,11 +136,21 @@ export function readPointers(input, game) {
         const r = type === "key" ? 12 : 20;
         [x, y] = [x + Math.cos(angle) * r, y + Math.sin(angle) * r];
       } else if (type === "pull") y += Math.min(58, input.work * 3);
+      else if (type === "scrub") y += Math.sin((input.work * Math.PI * 2) / 18) * 15;
     }
     input.work++;
     input.last = { x, y };
     pointers.push({ id: "keys", x, y, down: true });
+  } else if (input.working && flicking && input.flick !== 0) {
+    // Letting go of the key makes the flick, a few ticks long.
+    input.flick ??= 7;
+    const to = input.throwAt;
+    input.last.x += (to.x - flicking.x) / 24;
+    input.last.y += (to.y - flicking.y) / 24;
+    pointers.push({ id: "keys", ...input.last, down: --input.flick > 0 });
+    if (input.flick > 0) return pointers;
   } else if (input.working) pointers.push({ id: "keys", ...input.last, down: false });
+  input.flick = null;
   input.working = press;
   return pointers;
 }

@@ -4,14 +4,19 @@ import { baked, box, circle, COLORS, ellipse, glow, INK, line, poly, shape, shin
 
 const metal = (tended) => (tended ? COLORS.tin : COLORS.brass);
 
-export function minnow(c, x, y, angle, stamped, size = 1) {
+const CLEAN = { value: 0, stamped: false, washes: 0, flown: false, copied: false };
+// What has been done to a minnow shows on it: a tick, a scrubbed shine, little wings, a ghost of itself.
+export function minnow(c, x, y, angle, good = CLEAN, size = 1) {
+  const { stamped, washes, flown, copied } = good;
   c.save();
   c.translate(x, y);
   c.rotate(angle);
   c.scale(size, size);
-  baked(c, `minnow${Boolean(stamped)}`, 13, (c) => {
-    shape(c, COLORS.red, poly([-4, 0], [-10, -4], [-10, 4]), 1.4);
-    shape(c, stamped ? COLORS.cream : "#8aa0a8", ellipse(1, 0, 7, 3.6), 1.4);
+  baked(c, `minnow${[stamped, washes, flown, copied]}`, 15, (c) => {
+    if (copied) shape(c, null, ellipse(3, 3.4, 7, 3.6), 1.4, "#bcd6dc");
+    shape(c, washes > 1 ? "#d3a59b" : washes ? "#b27468" : COLORS.red, poly([-4, 0], [-10, -4], [-10, 4]), 1.4);
+    if (flown) for (const s of [-1, 1]) shape(c, "#ffffff", poly([2, s * 2], [-4, s * 9.5], [-4, s * 2]), 1.3);
+    shape(c, stamped ? (washes ? "#ffffff" : COLORS.cream) : washes ? "#cfe0e2" : "#8aa0a8", ellipse(1, 0, 7, 3.6), 1.4);
     if (stamped) line(c, COLORS.red, 1.5, (c) => (c.moveTo(-1, -0.5), c.lineTo(1, 1.5), c.lineTo(4, -2)));
   });
   c.restore();
@@ -35,8 +40,8 @@ function lamps(c, points, tended, tick) {
     if (tended) glow(c, x, y, 13, COLORS.lamp, 0.45 + 0.1 * Math.sin(tick * 0.06 + x));
   }
 }
-function trayOf(c, thing, x, y, columns, stamped) {
-  thing.tray.forEach((_, i) => minnow(c, x + (i % columns) * 13, y + Math.floor(i / columns) * 8, -0.15 + ((i * 7) % 5) * 0.07, stamped, 0.72));
+function trayOf(c, thing, x, y, columns) {
+  thing.tray.forEach((_, i) => minnow(c, x + (i % columns) * 13, y + Math.floor(i / columns) * 8, -0.15 + ((i * 7) % 5) * 0.07, thing.tray[i], 0.72));
 }
 
 const draw = {
@@ -47,8 +52,8 @@ const draw = {
       shape(c, COLORS.cream, box(-37, -25, 17, 50, 7), 1.6);
       c.save();
       c.translate(-28.5, 0);
-      minnow(c, 0, -13, -1.57, false, 0.85);
-      minnow(c, 0, 12, -1.57, false, 0.85);
+      minnow(c, 0, -13, -1.57, CLEAN, 0.85);
+      minnow(c, 0, 12, -1.57, CLEAN, 0.85);
       c.restore();
       shape(c, "#36505d", circle(15, 0, 25));
       shine(c, (c) => (c.moveTo(-10, -25), c.lineTo(28, -25)));
@@ -77,7 +82,7 @@ const draw = {
       shape(c, "#6f3a32", circle(0, -10, 23), 2);
       shape(c, "rgba(7,26,32,.5)", circle(2, -5, 18), 0);
     });
-    trayOf(c, thing, -19, 20, 4, false);
+    trayOf(c, thing, -19, 20, 4);
     const down = thing.press ? 1 : 0;
     c.save();
     c.translate(0, -12 + down * 5);
@@ -118,7 +123,7 @@ const draw = {
       shine(c, (c) => c.arc(0, 0, 20, 3.7, 4.6));
     });
     c.restore();
-    trayOf(c, thing, -31, 12, 5, true);
+    trayOf(c, thing, -31, 12, 5);
     const angle = thing.pullAngle ?? Math.PI / 2;
     const [px, py] = thing.pull ? [Math.cos(angle) * thing.pull, Math.sin(angle) * thing.pull] : [0, Math.sin(tick * 0.05 + thing.id) * 1.2];
     line(c, INK, 5, (c) => (c.moveTo(0, 6), c.lineTo(px, 18 + py)));
@@ -147,6 +152,100 @@ const draw = {
     });
     c.restore();
     lamps(c, [[0, 27]], tended, tick);
+  },
+  // A tub with a washboard across it.
+  laundry(c, thing, tended, tick) {
+    baked(c, "laundry", 54, (c) => {
+      shadow(c, 38);
+      shape(c, COLORS.cream, circle(0, 0, 37));
+      shape(c, "#3c6f7c", circle(0, 0, 30.5), 2);
+      for (const [x, y, r] of [[-22, 12, 5], [-16, 19, 6], [-24, 3, 3.5], [22, 13, 6], [15, 20, 5], [25, 4, 3.5]]) shape(c, "#dcebea", circle(x, y, r), 1.4);
+      shape(c, COLORS.wood, box(-16, -35, 32, 62, 5), 2.2);
+      shape(c, "#a9bcbd", box(-12, -29, 24, 46, 3), 1.8);
+      for (let y = -24; y < 16; y += 6) line(c, "rgba(7,26,32,.45)", 1.8, (c) => (c.moveTo(-9, y), c.lineTo(9, y)));
+      shine(c, (c) => c.arc(0, 0, 34, 3.5, 4.3));
+    });
+    trayOf(c, thing, -19, 24, 4);
+    const [x, y] = [thing.rubX || 0, -4 + (thing.rubY || 0)];
+    c.save();
+    c.translate(x, y);
+    baked(c, `brush${tended}`, 24, (c) => {
+      for (let i = -3; i <= 3; i++) line(c, INK, 3, (c) => (c.moveTo(i * 5, 6), c.lineTo(i * 5.6, 13)));
+      for (let i = -3; i <= 3; i++) line(c, COLORS.cream, 1.4, (c) => (c.moveTo(i * 5, 6), c.lineTo(i * 5.6, 12)));
+      shape(c, metal(tended), box(-20, -9, 40, 17, 8.5));
+      // Up and down, the way it's worked.
+      line(c, "rgba(7,26,32,.65)", 2.4, (c) => (c.moveTo(-4, -2.5), c.lineTo(0, -6), c.lineTo(4, -2.5), c.moveTo(-4, 2), c.lineTo(0, 5.5), c.lineTo(4, 2)));
+      shine(c, (c) => (c.moveTo(-14, -5.5), c.lineTo(-7, -5.5)));
+    });
+    c.restore();
+    const wet = Math.max(0, 1 - thing.rest / 26);
+    if (wet && thing.fired) for (let i = 0; i < 4; i++) line(c, "#dcebea", 1.6, (c) => c.arc(x + Math.cos(i * 1.7 + thing.fired) * 24, y + Math.sin(i * 1.7 + thing.fired) * 18 - (1 - wet) * 14, 2 + i * 0.7, 0, 7));
+    lamps(c, [[-33, -17], [33, -17]], tended, tick);
+  },
+  // A springboard on a crate, pointing where it last threw.
+  exporter(c, thing, tended, tick) {
+    baked(c, "exporter", 54, (c) => {
+      shadow(c, 40);
+      shape(c, "#8b674c", box(-37, -33, 74, 68, 7));
+      for (const y of [-16, 1, 18]) line(c, "rgba(7,26,32,.4)", 2, (c) => (c.moveTo(-35, y), c.lineTo(35, y)));
+      // Airmail trim.
+      for (let i = 0; i < 9; i++) shape(c, i % 2 ? COLORS.red : COLORS.cream, box(-36 + i * 8, -33, 8, 7, 1), 1);
+      shape(c, COLORS.blue, circle(0, 4, 23), 2);
+    });
+    const angle = thing.aim ? Math.atan2(thing.aim[1], thing.aim[0]) : -Math.PI / 2;
+    trayOf(c, thing, -19, 27, 4);
+    let [x, y] = [Math.cos(angle) * -6, 4 + Math.sin(angle) * -6];
+    if (thing.trail) {
+      const [now, from] = [thing.trail.at(-1), [thing.gripX, thing.gripY]];
+      const far = Math.min(24, Math.hypot(now[0] - from[0], now[1] - from[1]));
+      const way = Math.atan2(now[1] - from[1], now[0] - from[0]);
+      [x, y] = [Math.cos(way) * far, 4 + Math.sin(way) * far];
+    } else if (thing.rest < 14) [x, y] = [x + Math.cos(angle) * 26 * (1 - thing.rest / 14), y + Math.sin(angle) * 26 * (1 - thing.rest / 14)];
+    line(c, INK, 13, (c) => (c.moveTo(-Math.cos(angle) * 20, 4 - Math.sin(angle) * 20), c.lineTo(x, y)));
+    line(c, COLORS.cream, 8, (c) => (c.moveTo(-Math.cos(angle) * 20, 4 - Math.sin(angle) * 20), c.lineTo(x, y)));
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    // A paper dart, in brass.
+    baked(c, `dart${tended}`, 24, (c) => {
+      shape(c, metal(tended), poly([21, 0], [-15, -16], [-8, 0], [-15, 16]), 2.6);
+      line(c, "rgba(7,26,32,.55)", 2, (c) => (c.moveTo(18, 0), c.lineTo(-8, 0)));
+    });
+    c.restore();
+    lamps(c, [[-32, 30], [32, 30]], tended, tick);
+  },
+  // Glass, paper, and a lid that has to be held shut.
+  copier(c, thing, tended, tick) {
+    baked(c, "copier", 54, (c) => {
+      shadow(c, 38);
+      shape(c, COLORS.cream, box(-35, -36, 70, 72, 9));
+      shape(c, COLORS.blue, box(-35, 18, 70, 18, 7), 2);
+      shape(c, "#ffffff", box(12, 20, 17, 21, 1.5), 1.8);
+      line(c, "rgba(7,26,32,.5)", 1.4, (c) => (c.moveTo(16, 27), c.lineTo(25, 27), c.moveTo(16, 32), c.lineTo(25, 32)));
+      shape(c, "#26454f", box(-29, -31, 58, 46, 4), 2);
+    });
+    const lit = thing.press && thing.held !== undefined;
+    if (lit) {
+      const share = (thing.held % RULES.sweep) / RULES.sweep;
+      c.globalAlpha *= 0.95;
+      shape(c, "#dff6ff", box(-27 + share * 48, -29, 7, 42, 3), 0);
+    }
+    const sink = thing.press ? 1 : 0;
+    c.save();
+    c.translate(0, -7 + sink * 2);
+    c.scale(1 - sink * 0.07, 1 - sink * 0.07);
+    baked(c, `lid${tended}`, 24, (c) => {
+      shape(c, metal(tended), box(-19, -17, 38, 34, 6));
+      shape(c, null, box(-13, -11, 26, 22, 3), 1.5, "rgba(7,26,32,.4)");
+      // Two sheets, one behind the other.
+      shape(c, "rgba(7,26,32,.25)", box(-7, -7, 10, 12, 1), 1.8);
+      shape(c, metal(tended), box(-2, -4, 10, 12, 1), 1.8);
+      shine(c, (c) => (c.moveTo(-14, -13.5), c.lineTo(-2, -13.5)));
+    });
+    c.restore();
+    if (lit) line(c, "#ffffff", 3.5, (c) => c.arc(0, -6, 26, -Math.PI / 2, -Math.PI / 2 + ((thing.held % RULES.sweep) / RULES.sweep) * Math.PI * 2));
+    trayOf(c, thing, -29, 27, Math.max(4, Math.ceil(thing.tray.length / 2)));
+    lamps(c, [[-31, 10], [31, 10]], tended, tick);
   },
 };
 
@@ -186,7 +285,7 @@ export function arm(c, hand, tick) {
     c.setLineDash([]);
   }
   const asleep = !hand.tape || hand.spring <= 0;
-  glove(c, x, y + (asleep ? Math.sin(tick * 0.04 + hand.id) * 1.2 : 0), angle, Boolean(hand.gripping));
+  glove(c, x, y + (asleep ? Math.sin(tick * 0.04 + hand.id) * 1.2 : 0), angle, Boolean(hand.gripping || hand.fishing));
   if (!hand.tape) {
     // A blank hand wants to be shown something.
     line(c, COLORS.brass, 2.5, (c) => c.arc(x, y, 23 + Math.sin(tick * 0.09) * 1.5, 0, 7));

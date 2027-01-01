@@ -113,6 +113,11 @@ const sounds = {
   ratchet: (e) => tone(e.key ? 2300 : 1250, { long: 0.022, loud: e.who === "player" ? 0.055 : 0.014, type: "square", cut: 3400 }),
   milled: (e) => (tone(190, { to: 130, long: 0.07, loud: quiet(e, 0.22) }), tone(1750, { long: 0.1, loud: quiet(e, 0.04) })),
   stamped: (e) => (tone(130, { to: 55, long: 0.13, loud: quiet(e, 0.5) }), hiss(500, { long: 0.07, loud: quiet(e, 0.2) })),
+  washed: (e) => (hiss(2600, { to: 1500, long: 0.09, loud: quiet(e, 0.16), q: 1.4 }), e.count && tone(1300, { to: 1900, long: 0.05, loud: quiet(e, 0.07) })),
+  flung: (e) => (tone(150, { to: 420, long: 0.13, loud: quiet(e, 0.3), type: "triangle" }), hiss(900, { to: 3200, long: 0.3, loud: quiet(e, 0.13), q: 2 })),
+  landed: (e) => e.wet ? sounds.plop() : tone(760, { to: 1050, long: 0.05, loud: 0.05, type: "square", cut: 2400 }),
+  copied: (e) => (tone(520, { to: 980, long: 0.3, loud: quiet(e, 0.05), type: "sawtooth", cut: 1500, attack: 0.05 }), tone(2100, { long: 0.14, loud: quiet(e, 0.06), wait: 0.26 })),
+  tookrod: () => pluck(5, { base: 330, long: 0.3 }),
   trayed: () => tone(980, { to: 1250, long: 0.04, loud: 0.022 }),
   cocked: () => tone(700, { to: 1000, long: 0.06, loud: 0.12, type: "square", cut: 2500 }),
   tooted: (e) => {
@@ -143,7 +148,7 @@ const sounds = {
 };
 const quiet = (event, loud) => (event.who === "player" ? loud : loud * 0.28);
 // The shortest gap between two of the same sound, so a busy pond never becomes a roar.
-const GAPS = { ratchet: 0.03, trayed: 0.07, sold: 0.09, milled: 0.05, stamped: 0.05, wound: 0.05, tooted: 0.08 };
+const GAPS = { ratchet: 0.03, trayed: 0.07, sold: 0.09, milled: 0.05, stamped: 0.05, wound: 0.05, tooted: 0.08, washed: 0.06, landed: 0.07, copied: 0.1, flung: 0.1 };
 
 export function play(events) {
   if (!audio || audio.context.state !== "running" || muted) return;

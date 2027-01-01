@@ -6,6 +6,7 @@ import { clamp, distance, turnTo } from "./rng.js";
 const TAU = Math.PI * 2;
 const PULL_FULL = 52;
 export const POND = { left: 46, right: 354, top: 118, bottom: 520 };
+export const ROD = { x: 206, y: 580, r: 30 }; // where a hand takes hold of the rod
 
 export function createWorks(multiplier = 1) {
   return { things: [], goods: [], nextId: 1, multiplier, sold: 0, events: [], tick: 0 };
@@ -37,7 +38,9 @@ export function grab(works, thing, who, x, y) {
   if (handle.type === "press") {
     thing.press = 1;
     fire(works, thing, who);
-  }
+  } else if (handle.type === "scrub") Object.assign(thing, { far: [[x, 0], [y, 0]], rubX: 0, rubY: 0 });
+  else if (handle.type === "flick") thing.trail = [[x, y]];
+  else if (handle.type === "hold") Object.assign(thing, { press: 1, held: 0, flashes: 0 });
   return true;
 }
 
@@ -50,6 +53,16 @@ export function move(works, thing, who, x, y) {
     if (length >= PULL_FULL && thing.pull < PULL_FULL) works.events.push({ type: "cocked", id: thing.id, x: handle.x, y: handle.y });
     thing.pull = length;
     thing.pullAngle = Math.atan2(y - thing.gripY, x - thing.gripX);
+    return 0;
+  }
+  if (handle.type === "scrub") return (scrub(works, thing, who, x, y), 0);
+  if (handle.type === "flick") {
+    thing.trail.push([x, y]);
+    if (thing.trail.length > 9) thing.trail.shift();
+    return 0;
+  }
+  if (handle.type === "hold") {
+    if (++thing.held % RULES.sweep === 0) flash(works, thing, who);
     return 0;
   }
   if (handle.type === "press" || distance(x, y, handle.x, handle.y) < 4) return 0;
@@ -77,7 +90,56 @@ export function letGo(works, thing, who) {
     // A little slack, because recordings are rounded.
     if (thing.pull >= PULL_FULL - 0.5) fire(works, thing, who);
     thing.pull = 0;
+  } else if (thing.trail) {
+    const aim = throwOf(thing.trail);
+    if (aim) ((thing.aim = aim), fire(works, thing, who));
+    thing.trail = null;
+  } else if (thing.held !== undefined) {
+    if (thing.flashes) fire(works, thing, who);
+    thing.held = thing.flashes = 0;
   }
+  thing.rubX = thing.rubY = 0;
+}
+
+// A stroke counts when the brush turns back after going far enough, in any direction.
+function scrub(works, thing, who, x, y) {
+  const handle = handleOf(thing);
+  thing.rubX = clamp(x - handle.x, -15, 15);
+  thing.rubY = clamp(y - handle.y, -15, 15);
+  let stroked = false;
+  [x, y].forEach((at, axis) => {
+    const [far, way] = thing.far[axis];
+    const gone = at - far;
+    // The first few units only show which way the brush set off.
+    if (way === 0 && Math.abs(gone) > 5) thing.far[axis] = [at, Math.sign(gone)];
+    else if (gone * way <= -RULES.stroke) {
+      stroked = true;
+      thing.far[axis] = [at, Math.sign(gone)];
+    } else if (gone * way > 0) thing.far[axis] = [at, way];
+  });
+  if (stroked) fire(works, thing, who);
+}
+
+// How far and which way a flick throws, from the fastest stretch of its last few ticks.
+export function throwOf(trail) {
+  let best = [0, 0];
+  for (let i = 3; i < trail.length; i++) {
+    const way = [0, 1].map((axis) => (trail[i][axis] - trail[i - 3][axis]) / 3);
+    if (Math.hypot(...way) > Math.hypot(...best)) best = way;
+  }
+  const speed = Math.hypot(...best);
+  if (speed < 2.2) return null;
+  const far = clamp(speed * 24, ...RULES.throw) / speed;
+  return [best[0] * far, best[1] * far];
+}
+
+// One pass of the light: every minnow laid on the glass gains one blank copy.
+function flash(works, thing, who) {
+  const originals = thing.tray.filter((good) => !good.copied);
+  thing.flashes++;
+  thing.lit = works.tick;
+  for (const good of originals) thing.tray.push(copyOf(good));
+  works.events.push({ type: "copied", id: thing.id, who, x: thing.x, y: thing.y, count: originals.length });
 }
 
 function fire(works, thing, who) {
@@ -90,14 +152,24 @@ function fire(works, thing, who) {
     works.events.push({ type: "wound", ...at });
   } else if (kind === "mill") {
     works.events.push({ type: "milled", ...at });
-    send(works, thing, [THINGS.mill.value * works.multiplier]);
+    send(works, thing, [plain(THINGS.mill.value * works.multiplier)]);
   } else if (kind === "stamp") {
     works.events.push({ type: "stamped", ...at, count: thing.tray.length });
-    send(works, thing, thing.tray.map((value) => value * THINGS.stamp.times));
+    send(works, thing, thing.tray.map((good) => ({ ...good, value: good.value * THINGS.stamp.times, stamped: true })));
     thing.tray = [];
+  } else if (kind === "laundry") {
+    const good = thing.tray.shift();
+    works.events.push({ type: "washed", ...at, count: good ? 1 : 0 });
+    if (good) send(works, thing, [washed(good)]);
+  } else if (kind === "copier") {
+    send(works, thing, thing.tray.map((good) => ({ ...good, copied: true })));
+    thing.tray = [];
+  } else if (kind === "exporter") {
+    works.events.push({ type: "flung", ...at, count: thing.tray.length, angle: Math.atan2(thing.aim[1], thing.aim[0]) });
+    fling(works, thing);
   } else if (kind === "horn") {
     const count = thing.tray.length;
-    const total = thing.tray.reduce((sum, value) => sum + value, 0) * count;
+    const total = thing.tray.reduce((sum, good) => sum + good.value, 0) * count;
     thing.tray = [];
     works.events.push({ type: "tooted", ...at, count });
     if (count) sell(works, total, thing.x, thing.y - 30, count);
@@ -111,49 +183,122 @@ function sell(works, amount, x, y, count = 1) {
 
 // ---- Goods swimming from one contraption to the next ------------------------
 
-export function nextFor(works, thing) {
-  for (const kind of THINGS[thing.kind].sendsTo || []) {
-    let best = null;
-    let nearest = RULES.flow;
-    for (const other of works.things) {
-      const gap = distance(thing.x, thing.y, other.x, other.y);
-      if (other.kind === kind && gap <= nearest) [best, nearest] = [other, gap];
-    }
-    if (best) return best;
+// A minnow is its price and what has been done to it.
+export const plain = (value) => ({ value, stamped: false, washes: 0, flown: false, copied: false });
+// Copies are paper: blank, so they can be certified again, but they'd never survive a wash.
+const copyOf = (good) => ({ ...good, stamped: false, washes: RULES.washes, copied: true });
+const washed = (good) => ({ ...good, stamped: false, washes: good.washes + 1 });
+const wants = (thing, good) => Boolean(THINGS[thing.kind].wants?.(good));
+
+// The nearest contraption in range that wants this minnow. An auctioneer comes last.
+export function nextFor(works, from, good) {
+  let best = null;
+  let nearest = Infinity;
+  for (const other of works.things) {
+    const gap = distance(from.x, from.y, other.x, other.y);
+    if (other === from || gap > RULES.flow || !wants(other, good)) continue;
+    const rank = gap + (THINGS[other.kind].last ? 1000 : 0);
+    if (rank < nearest) [best, nearest] = [other, rank];
   }
-  return null;
+  return best;
 }
 
-function send(works, thing, values) {
-  const to = nextFor(works, thing);
-  values.forEach((value, index) => {
-    if (!to) return sell(works, value, thing.x, thing.y - 24 - index * 3);
-    works.goods.push({ value, x: thing.x, y: thing.y, to: to.id, wait: index * 4, stamped: thing.kind === "stamp" });
+// Where a throw comes down, and who's there to catch it.
+export function landingOf(works, thing, good) {
+  const [dx, dy] = thing.aim;
+  const spot = { x: clamp(thing.x + dx, 26, 374), y: clamp(thing.y + dy, 92, 548), to: null };
+  let nearest = RULES.catch;
+  for (const other of works.things) {
+    const gap = distance(spot.x, spot.y, other.x, other.y);
+    if (other !== thing && gap < nearest && wants(other, good)) [spot.to, nearest] = [other, gap];
+  }
+  if (spot.to) [spot.x, spot.y] = [spot.to.x, spot.to.y];
+  return spot;
+}
+
+function send(works, thing, goods) {
+  goods.forEach((good, index) => {
+    const to = nextFor(works, thing, good);
+    if (!to) return sell(works, good.value, thing.x, thing.y - 24 - index * 3);
+    works.goods.push({ ...good, x: thing.x, y: thing.y, to: to.id, wait: index * 4 });
   });
+}
+function fling(works, thing) {
+  thing.tray.forEach((one, index) => {
+    const good = { ...one, flown: true };
+    const { x, y, to } = landingOf(works, thing, good);
+    const far = distance(thing.x, thing.y, x, y);
+    good.value *= 1 + far / RULES.flownPer;
+    works.goods.push({ ...good, x: thing.x, y: thing.y, to: to?.id ?? null, wait: index * 4, air: { x: thing.x, y: thing.y, toX: x, toY: y, t: 0, long: Math.round(16 + far * 0.13) } });
+  });
+  thing.tray = [];
 }
 
 function moveGoods(works) {
   works.goods = works.goods.filter((good) => {
     if (good.wait > 0) return (good.wait--, true);
-    const to = find(works, good.to);
+    const to = good.to === null ? null : find(works, good.to);
+    const { air } = good;
+    if (air) {
+      const share = ++air.t / air.long;
+      good.angle = Math.atan2(air.toY - air.y, air.toX - air.x);
+      good.x = air.x + (air.toX - air.x) * share;
+      good.y = air.y + (air.toY - air.y) * share;
+      if (share < 1) return true;
+      works.events.push({ type: "landed", x: good.x, y: good.y, wet: !to });
+    }
     if (!to) return (sell(works, good.value, good.x, good.y), false);
-    const gap = distance(good.x, good.y, to.x, to.y);
-    if (gap > 26) {
+    if (!air && distance(good.x, good.y, to.x, to.y) > 26) {
       good.angle = Math.atan2(to.y - good.y, to.x - good.x);
       good.x += Math.cos(good.angle) * 2.6;
       good.y += Math.sin(good.angle) * 2.6;
       return true;
     }
     if (to.tray.length < THINGS[to.kind].tray) {
-      to.tray.push(good.value);
+      const { value, stamped, washes, flown, copied } = good;
+      to.tray.push({ value, stamped, washes, flown, copied });
       works.events.push({ type: "trayed", id: to.id, x: to.x, y: to.y });
     } else sell(works, good.value, good.x, good.y);
     return false;
   });
 }
 
+// What can leave each contraption, given what arrived.
+const leaving = {
+  mill: () => [plain(1)],
+  stamp: (good) => [{ ...good, stamped: true }],
+  laundry: (good) => (good.stamped ? [washed(good)] : []),
+  exporter: (good) => [{ ...good, flown: true }],
+  copier: (good) => [{ ...good, copied: true }, copyOf(good)],
+};
+// Every path a minnow could take, as pairs of contraptions.
+export function links(works) {
+  const found = new Map();
+  const seen = new Set();
+  const reached = new Set();
+  const visit = (thing, good) => {
+    const key = [thing.id, good.stamped, good.washes, good.flown, good.copied].join();
+    if (seen.has(key)) return;
+    seen.add(key);
+    reached.add(thing.id);
+    const flies = thing.kind === "exporter";
+    if (flies && !thing.aim) return;
+    for (const out of leaving[thing.kind]?.(good) || []) {
+      const to = flies ? landingOf(works, thing, out).to : nextFor(works, thing, out);
+      if (!to) continue;
+      found.set(`${thing.id}>${to.id}`, { from: thing, to, flies });
+      visit(to, out);
+    }
+  };
+  for (const thing of works.things) if (thing.kind === "mill") visit(thing, plain(1));
+  // Whatever no mill feeds yet still shows where it would send things.
+  for (const thing of works.things) if (!reached.has(thing.id)) visit(thing, { ...plain(1), stamped: thing.kind === "laundry" });
+  return [...found.values()];
+}
+
 // ---- Spare hands ------------------------------------------------------------
 
+export const rodInReach = (hand) => distance(hand.x, hand.y, ROD.x, ROD.y) <= RULES.reach;
 export const inReach = (hand, thing) => {
   const handle = handleOf(thing);
   return thing !== hand && distance(hand.x, hand.y, handle.x, handle.y) <= RULES.reach;
@@ -232,6 +377,13 @@ function runHand(works, hand) {
     drop();
     return drift(hand.x - 20, hand.y + 2, 0.12);
   }
+  // The rod isn't one of the contraptions. rodhand.js plays that tape and moves the glove.
+  if (hand.tape.rod) {
+    if (!hand.fishing) return drift(hand.x - 20, hand.y, 0.1);
+    hand.spring = Math.max(0, hand.spring - 1 / 60);
+    if (hand.spring === 0) works.events.push({ type: "rundown", id: hand.id, x: hand.x, y: hand.y });
+    return;
+  }
   hand.spring = Math.max(0, hand.spring - 1 / 60);
   if (hand.spring === 0) works.events.push({ type: "rundown", id: hand.id, x: hand.x, y: hand.y });
   const now = tapeAt(works, hand, hand.t);
@@ -272,9 +424,10 @@ export function groups(works) {
   const parent = new Map(works.things.map((thing) => [thing.id, thing.id]));
   const top = (id) => (parent.get(id) === id ? id : top(parent.get(id)));
   const join = (a, b) => parent.set(top(a), top(b));
+  for (const { from, to } of links(works)) join(from.id, to.id);
   for (const thing of works.things) {
-    const next = nextFor(works, thing);
-    if (next) join(thing.id, next.id);
+    // A hand on the rod stays up with it, whoever winds it.
+    if (thing.tape?.rod) continue;
     const owner = thing.owner && find(works, thing.owner);
     if (owner?.tape && inReach(owner, thing)) join(thing.id, owner.id);
   }

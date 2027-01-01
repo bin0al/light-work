@@ -3,8 +3,8 @@ import { createInput, focusPlace, readPointers } from "./input.js";
 import { createView, draw, feed, resize, tickView } from "./render/view.js";
 import { forget, load, pack, rememberMuted, store, unpack, wasMuted } from "./save.js";
 import { checkpoint } from "./sim/checkpoints.js";
-import { createGame, sunkRate, tickGame } from "./sim/game.js";
-import { isTended, keptShare } from "./sim/works.js";
+import { coverage, createGame, sunkRate, tickGame } from "./sim/game.js";
+import { isTended, keptShare, links } from "./sim/works.js";
 import { createUi, drawUi, greet, keyed, learnTips, showMuted } from "./ui.js";
 
 const TICK = 1000 / 60;
@@ -62,6 +62,7 @@ function tick() {
 function render() {
   view.focus = input.keyboard ? focusPlace(input, game) : null;
   view.cursor = input.keyboard && !input.focus ? input.aim : null;
+  view.throwAt = input.keyboard ? input.throwAt : null;
   draw(view, game);
   drawUi(ui, game, input.keyboard);
 }
@@ -78,7 +79,7 @@ if (harness) {
     step(frames) {
       for (let i = 0; i < frames; i++) {
         tick();
-        for (const event of game.events) if (!["ratchet", "trayed", "wound", "milled", "sold", "stamped"].includes(event.type)) log.push({ tick: game.tick, ...event });
+        for (const event of game.events) if (!["ratchet", "trayed", "wound", "milled", "sold", "stamped", "washed", "landed"].includes(event.type)) log.push({ tick: game.tick, ...event });
         log.splice(0, Math.max(0, log.length - 14));
       }
       render();
@@ -86,6 +87,10 @@ if (harness) {
     draw: render,
     goto(name) {
       game = checkpoint(name, game.seed);
+      render();
+    },
+    load(text) {
+      game = unpack(text).game;
       render();
     },
     reload() {
@@ -105,7 +110,7 @@ if (harness) {
         hint: document.getElementById("hint").textContent,
         multiplier: works.multiplier,
         earned: Object.fromEntries(Object.entries(game.earned).map(([key, value]) => [key, round(value)])),
-        rod: { state: rod.state, x: round(rod.x / 1), y: round(rod.y), tension: round(rod.tension), strain: round(rod.strain) },
+        rod: { state: rod.state, by: typeof rod.by === "number" ? `hand ${rod.by}` : "player", x: round(rod.x / 1), y: round(rod.y), tension: round(rod.tension), strain: round(rod.strain) },
         screen: { scale: round(view.scale), x: round(view.x), y: round(view.y) },
         fish: fishing.fish.map((fish) => ({ kind: fish.kind, cm: fish.cm, x: Math.round(fish.x), y: Math.round(fish.y), mode: fish.mode })),
         caught: fishing.caught,
@@ -117,10 +122,12 @@ if (harness) {
           y: Math.round(thing.y),
           needsYou: !isTended(works, thing),
           tray: thing.tray.length,
-          ...(thing.kind === "hand" && { taught: Boolean(thing.tape), spring: round(thing.spring), kept: round(keptShare(works, thing)) }),
+          ...(thing.kind === "hand" && { taught: thing.tape?.rod ? "rod" : Boolean(thing.tape), spring: round(thing.spring), kept: round(keptShare(works, thing)) }),
         })),
         ready: game.groups.filter((group) => group.ready).map((group) => ({ lampX: Math.round(group.lamp.x), lampY: Math.round(group.lamp.y), parts: group.things.length })),
-        sunk: game.sunk.map(({ parts, rate }) => ({ parts, rate: round(rate) })),
+        links: links(works).map(({ from, to, flies }) => `${from.kind}${from.id} ${flies ? "throws to" : "to"} ${to.kind}${to.id}`),
+        covered: Math.round(coverage(game) * 100) / 100,
+        sunk: game.sunk.map(({ parts, rate, things }) => ({ parts, rate: round(rate), made: things.map((thing) => thing.kind).sort().join(" ") })),
         recentEvents: log.map(({ tick, type }) => `${tick} ${type}`),
       };
     },

@@ -1,6 +1,6 @@
 // Named situations for testing. Built by playing the real rules, never by faking results.
 import { buy, createGame, readyGroups, sink, tickGame } from "./game.js";
-import { find, finishTape, handleOf } from "./works.js";
+import { find, finishTape, handleOf, plain } from "./works.js";
 
 const put = (game, kind, x, y) => {
   game.money += 1e60;
@@ -13,6 +13,8 @@ const put = (game, kind, x, y) => {
 
 // A neat stroke, the kind a practiced player would make.
 export function stroke(type, turns = 1) {
+  if (type === "scrub") return { points: Array.from({ length: turns * 9 + 5 }, (_, i) => [0, Math.sin((i / 18) * Math.PI * 2) * 15]), turned: 0, worked: true };
+  if (type === "hold") return { points: Array(turns * 50 + 2).fill([0, 0]), turned: 0, worked: true };
   if (type === "press") return { points: Array(8).fill([0, 0]), turned: 0, worked: true };
   if (type === "pull") return { points: Array.from({ length: 20 }, (_, i) => [0, Math.min(56, i * 3.6)]), turned: 0, worked: true };
   const radius = type === "key" ? 13 : 20;
@@ -24,12 +26,16 @@ export function teach(game, hand, plan) {
   let start = 0;
   const touches = plan.map(([target, turns]) => {
     const thing = find(game.works, target.id);
-    const touch = { target: thing.id, start, ...stroke(handleOf(thing).type, turns) };
+    const touch = { target: thing.id, start, ...(Array.isArray(turns) ? throwTo(...turns) : stroke(handleOf(thing).type, turns)) };
     start += touch.points.length + 12;
     return touch;
   });
   finishTape(game.works, hand, touches);
   hand.hx = hand.x - 20;
+}
+// A flick that comes down at a given offset.
+function throwTo(dx, dy) {
+  return { points: [...Array(3).fill([0, 0]), ...Array.from({ length: 5 }, (_, i) => [((i + 1) * dx) / 24, ((i + 1) * dy) / 24])], turned: 0, worked: true };
 }
 const run = (game, seconds) => {
   for (let i = 0; i < seconds * 60; i++) tickGame(game, []);
@@ -64,6 +70,24 @@ export const CHECKPOINTS = {
     CHECKPOINTS.chores(game);
     put(game, "hand", 190, 310);
     put(game, "hand", 200, 420);
+  },
+  // The three newer contraptions, with something on every tray.
+  counter: (game) => {
+    game.fishing.total = 8;
+    put(game, "mill", 62, 150);
+    put(game, "stamp", 62, 240);
+    put(game, "laundry", 62, 330);
+    put(game, "exporter", 170, 400);
+    put(game, "copier", 330, 300);
+    put(game, "horn", 330, 160);
+    for (const [i, kind] of ["stamp", "laundry", "exporter", "copier"].entries()) game.works.things.find((thing) => thing.kind === kind).tray = Array.from({ length: 4 }, () => ({ ...plain(0.8 * 5 ** (i % 2)), stamped: kind === "laundry" }));
+    put(game, "hand", 200, 250);
+  },
+  // Two hands by the jetty, where the rod is in reach.
+  rod: (game) => {
+    game.fishing.total = 8;
+    put(game, "hand", 250, 500);
+    put(game, "hand", 140, 470);
   },
   ready: (game) => {
     game.fishing.total = 8;

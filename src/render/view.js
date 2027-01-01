@@ -1,11 +1,13 @@
 // Draws one frame. Reads the game, never changes it. Effects are fed by game.events.
 import { FISH } from "../data/fish.js";
-import { RULES, THINGS } from "../data/things.js";
+import { RULES } from "../data/things.js";
 import { money } from "../format.js";
 import { HOME, lengthOf, tipOf } from "../sim/fishing.js";
 import { PUSH, readyGroups } from "../sim/game.js";
-import { find, handleOf, inReach, isTended, nextFor } from "../sim/works.js";
+import { handOnRod } from "../sim/rodhand.js";
+import { find, handleOf, inReach, isTended, landingOf, links, plain, ROD, rodInReach } from "../sim/works.js";
 import { box, circle, COLORS, ellipse, glow, INK, line, mix, poly, shape, shine, text } from "./ink.js";
+import { paintLights } from "./deep.js";
 import { fishFromAbove, fishFromSide } from "./fish.js";
 import { arm, drawThing, minnow, sunkenPicture } from "./things.js";
 
@@ -157,56 +159,36 @@ const pictures = new WeakMap();
 function paintSunk(c, view, game) {
   const { sunk } = game;
   const t = view.tick;
-  for (let i = Math.max(0, sunk.length - 40); i < sunk.length; i++) {
+  for (let i = Math.max(0, sunk.length - 24); i < sunk.length; i++) {
     const works = sunk[i];
     const age = sunk.length - 1 - i;
     const down = Math.min(1, works.t / 260);
     const ease = 1 - (1 - down) ** 2.2;
-    const depth = Math.max(0.3, 0.74 - age * 0.05);
-    const size = 1 - (1 - depth) * ease;
-    const angle = i * 2.39996 + 0.6;
-    const away = 42 + Math.sqrt((i % 24) + 0.5) * 38;
-    const sx = works.x + (200 + Math.cos(angle) * Math.min(130, away) - works.x) * ease * 0.8;
-    const sy = works.y + (330 + Math.sin(angle) * Math.min(190, away * 1.2) - works.y) * ease * 0.8;
+    const spread = Math.max(...works.things.map((thing) => Math.hypot(thing.x, thing.y) + 40));
+    // The newest lie largest. Wide works shrink more, so each keeps to its own patch.
+    const size = 1 - (1 - Math.min(0.8, 150 / spread) * Math.max(0.42, 1 - age * 0.16)) * ease;
+    // All of it wheels very slowly, so what a handle hides now comes out later.
+    const angle = i * 2.39996 + 0.6 + t * 0.00022;
+    const away = Math.min(1, 0.3 + age * 0.16);
+    const sx = works.x + (200 + Math.cos(angle) * 125 * away - works.x) * ease;
+    const sy = works.y + (325 + Math.sin(angle) * 175 * away - works.y) * ease;
     c.save();
     c.translate(sx, sy);
     c.scale(size, size);
-    // Dimmer while there's work floating above, so handles stay easy to read.
-    c.globalAlpha = Math.max(0.24, 1 - ease * 0.4 - age * 0.06) * (1 - 0.35 * view.busy);
-    glow(c, 0, 0, 120, "#3f8f7c", 0.34 * ease);
-    if (age < 14) {
+    const strong = Math.max(0.2, 1 - age * 0.13);
+    c.globalAlpha = strong;
+    glow(c, 0, 0, Math.min(190, spread * 1.3), "#3f8f7c", 0.34 * ease);
+    // The tin itself fades as it goes down. Its lights are what stays.
+    if (age < 4) {
       if (!pictures.has(works)) pictures.set(works, sunkenPicture(works));
       const { canvas, reach } = pictures.get(works);
+      c.globalAlpha = strong * (1 - ease * (0.62 + 0.2 * view.busy));
       c.drawImage(canvas, -reach, -reach, reach * 2, reach * 2);
-      for (const thing of works.things) {
-        glow(c, thing.x, thing.y + 20, 22, COLORS.lamp, 0.6 + 0.12 * Math.sin(t * 0.05 + thing.id));
-        if (thing.tape) paintStroke(c, works, thing, t);
-      }
-    } else for (const thing of works.things) glow(c, thing.x * 0.7, thing.y * 0.7, 20, COLORS.lamp, 0.55);
+    }
+    c.globalAlpha = 1;
+    paintLights(c, works, t, ease * strong * 0.85, age < 4);
     c.restore();
   }
-}
-function paintStroke(c, works, hand, t) {
-  const { touches, length } = hand.tape;
-  const now = t % length;
-  c.save();
-  c.globalCompositeOperation = "lighter";
-  for (const touch of touches) {
-    const thing = works.things.find((one) => one.id === touch.target);
-    if (!thing) continue;
-    const { handle } = THINGS[thing.kind];
-    for (let back = 0; back < 26; back += 2) {
-      const at = now - touch.start - back;
-      if (at < 0 || at >= touch.points.length) continue;
-      const [px, py] = touch.points[Math.floor(at)];
-      c.globalAlpha = 0.75 * (1 - back / 26);
-      c.fillStyle = COLORS.lamp;
-      c.beginPath();
-      c.arc(thing.x + handle.x + px, thing.y + handle.y + py, 4.2 * (1 - back / 34), 0, 7);
-      c.fill();
-    }
-  }
-  c.restore();
 }
 
 // ---- The player, the cat and the rod ----------------------------------------
@@ -347,19 +329,30 @@ function paintAim(c, view, game) {
 
 function paintFlow(c, view, game) {
   const { works } = game;
-  const dragging = works.things.some((thing) => thing.dragged);
+  const dragging = works.things.some((thing) => thing.dragged || thing.trail);
+  // Layouts change far less often than frames are drawn.
+  if (!view.links || view.tick % 6 === 0 || view.linksOf !== works.things.length) [view.links, view.linksOf] = [links(works), works.things.length];
   c.save();
-  c.globalAlpha = dragging ? 0.6 : 0.2;
+  c.globalAlpha = dragging ? 0.7 : 0.26;
   c.setLineDash([3, 9]);
   c.lineDashOffset = -view.tick * 0.5;
+  for (const { from, to, flies } of view.links) {
+    const [mx, my] = [(from.x + to.x) / 2, (from.y + to.y) / 2];
+    // Each way of a round trip bends to its own side.
+    const both = view.links.some((other) => other.from === to && other.to === from);
+    const bend = flies ? 0 : both ? 0.13 : 0;
+    line(c, COLORS.cream, 2.5, (c) => (c.moveTo(from.x, from.y), c.quadraticCurveTo(mx - (to.y - from.y) * bend, my + (to.x - from.x) * bend - (flies ? 60 : 0), to.x, to.y)));
+  }
   for (const thing of works.things) {
-    const to = nextFor(works, thing);
-    if (to) line(c, COLORS.cream, 2.5, (c) => (c.moveTo(thing.x, thing.y), c.lineTo(to.x, to.y)));
+    if (!thing.aim || !(thing.trail || thing.dragged)) continue;
+    const spot = landingOf(works, thing, { ...(thing.tray[0] || plain(1)), flown: true });
+    line(c, COLORS.cream, 2.5, (c) => c.arc(spot.x, spot.y, 16, 0, 7));
   }
   c.setLineDash([]);
   for (const thing of works.things) {
     if (!thing.dragged || thing.kind !== "hand") continue;
     line(c, COLORS.cream, 2, (c) => c.arc(thing.x, thing.y, RULES.reach, 0, 7));
+    if (rodInReach(thing)) line(c, COLORS.cream, 2.5, (c) => c.arc(ROD.x, ROD.y, 20, 0, 7));
   }
   c.restore();
 }
@@ -369,12 +362,25 @@ function paintLesson(c, view, game) {
   if (!lesson) return;
   const hand = find(works, lesson.hand);
   c.save();
+  // With the rod, the whole pond is the lesson, so nothing is dimmed.
+  if (lesson.rod) {
+    line(c, INK, 9, (c) => c.arc(hand.x, hand.y, 38, 0, 7));
+    line(c, COLORS.cream, 5, (c) => c.arc(hand.x, hand.y, 38, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - lesson.t / RULES.rodTape)));
+    c.restore();
+    return;
+  }
   c.fillStyle = "rgba(4,16,20,.62)";
   c.beginPath();
   c.rect(view.left - 5, view.top - 5, view.right - view.left + 10, view.bottom - view.top + 10);
   c.moveTo(hand.x + RULES.reach, hand.y);
   c.arc(hand.x, hand.y, RULES.reach, 0, TAU, true);
+  const rod = !lesson.started && rodInReach(hand);
+  if (rod) (c.moveTo(ROD.x + 32, ROD.y), c.arc(ROD.x, ROD.y, 32, 0, TAU, true));
   c.fill("evenodd");
+  if (rod) {
+    c.globalAlpha = 0.5 + 0.3 * Math.sin(view.tick * 0.1);
+    line(c, COLORS.cream, 2.5, (c) => c.arc(ROD.x, ROD.y, 30, 0, 7));
+  }
   c.globalAlpha = 0.35;
   line(c, COLORS.cream, 7, (c) => c.arc(hand.x, hand.y, RULES.reach, 0, 7));
   c.globalAlpha = 1;
@@ -414,7 +420,8 @@ function paintLanterns(c, view, game) {
 }
 
 function paintFocus(c, view) {
-  const { focus } = view;
+  const { focus, throwAt } = view;
+  if (throwAt) line(c, "#ffffff", 3, (c) => (c.arc(throwAt.x, throwAt.y, 30, 0, 7), c.moveTo(throwAt.x + 6, throwAt.y), c.arc(throwAt.x, throwAt.y, 6, 0, 7)));
   if (!focus) return;
   c.save();
   c.setLineDash([7, 5]);
@@ -486,9 +493,19 @@ function sale(view, amount, x, y, size) {
 }
 
 export function feed(view, game) {
+  // A hand's catch shouldn't interrupt whatever the player is doing.
+  const calm = handOnRod(game);
   for (const event of game.events) {
     const { type, x, y } = event;
-    if (type === "plop") (ring(view, x, y, 46, 0.9), ring(view, x, y, 70, 0.5, 9), splash(view, x, y, 9));
+    if (calm && type === "hooked") (ring(view, x, y, 60, 0.8), splash(view, x, y, 10));
+    else if (calm && (type === "missed" || type === "startled")) ring(view, x, y, 20, 0.4);
+    else if (event.byHand && !event.first && !event.record) pop(view, `+${money(event.price)}`, x + 34, y - 20, 15);
+    else if (type === "washed") (ring(view, x, y, 44, 0.4), event.count && splash(view, x, y, 3, 0.5));
+    else if (type === "copied") ring(view, x, y, 52, 0.6);
+    else if (type === "flung") ((view.shake = Math.max(view.shake, event.who === "player" ? 2.5 : 0)), ring(view, x, y, 58, 0.6));
+    else if (type === "landed") event.wet ? (splash(view, x, y, 7), ring(view, x, y, 36, 0.8)) : ring(view, x, y, 30, 0.4);
+    else if (type === "tookrod") pop(view, "yours again", x + 44, y - 34, 14);
+    else if (type === "plop") (ring(view, x, y, 46, 0.9), ring(view, x, y, 70, 0.5, 9), splash(view, x, y, 9));
     else if (type === "clonk") ((view.shake = 3), splash(view, x, y, 4));
     else if (type === "nibble") ring(view, x, y, 20, 0.6);
     else if (type === "twitch") (ring(view, x, y, 34, 0.7), splash(view, x, y, 3, 0.6));
@@ -584,7 +601,10 @@ export function draw(view, game) {
   }
   c.globalAlpha = 1;
   paintFlow(c, view, game);
-  for (const good of works.goods) if (!good.wait) minnow(c, good.x, good.y, (good.angle || 0) + Math.sin(t * 0.5 + good.y) * 0.16, good.stamped);
+  for (const good of works.goods) if (!good.wait) {
+    const up = good.air ? Math.sin((good.air.t / good.air.long) * Math.PI) : 0;
+    if (!up) minnow(c, good.x, good.y, (good.angle || 0) + Math.sin(t * 0.5 + good.y) * 0.16, good);
+  }
   const tended = new Map(works.things.map((thing) => [thing.id, isTended(works, thing)]));
   for (const thing of [...works.things].sort((a, b) => a.y - b.y)) {
     const share = pushOf(game, thing);
@@ -595,6 +615,12 @@ export function draw(view, game) {
     c.translate(-thing.x, -thing.y);
     drawThing(c, thing, tended.get(thing.id), t);
     c.restore();
+  }
+  // Whatever is flying passes over everything.
+  for (const good of works.goods) if (good.air && !good.wait) {
+    const up = Math.sin((good.air.t / good.air.long) * Math.PI);
+    shape(c, "rgba(2,12,16,.4)", ellipse(good.x, good.y, 7, 4), 0);
+    minnow(c, good.x, good.y - up * 64, (good.angle || 0) + Math.sin(t * 0.3) * 0.2, good, 1.1 + up * 0.6);
   }
   const caught = fishing.fish.find((fish) => fish.mode === "fight");
   if (caught) {
@@ -607,9 +633,10 @@ export function draw(view, game) {
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.drawImage(shore, 0, 0, canvas.width, canvas.height);
   c.restore();
-  for (const thing of works.things) if (thing.kind === "hand" && thing.id !== game.lesson?.hand && !thing.arrive) arm(c, thing, t);
+  for (const thing of works.things) if (thing.kind === "hand" && thing.id !== game.lesson?.hand && !thing.arrive && !thing.fishing) arm(c, thing, t);
   paintLanterns(c, view, game);
   paintAngler(c, view, game);
+  for (const thing of works.things) if (thing.fishing) arm(c, thing, t);
   paintAim(c, view, game);
   paintLine(c, view, game);
   const landing = fishing.fish.find((fish) => fish.mode === "landing");
