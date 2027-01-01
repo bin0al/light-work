@@ -86,6 +86,50 @@ function strokeOf(c, works, hand, t) {
   }
 }
 
+// An older works, folded up into a medallion: one sign for each kind of contraption in
+// it, and a bead on the rim for every part.
+const ORDER = ["mill", "stamp", "laundry", "exporter", "copier", "horn"];
+export function paintMedallion(c, works, t, r) {
+  const old = c.globalAlpha;
+  const kinds = ORDER.filter((kind) => works.things.some((thing) => thing.kind === kind));
+  c.save();
+  glow(c, 0, 0, r * 1.7, "#3f8f7c", 0.5);
+  c.fillStyle = "rgba(8,32,38,.7)";
+  c.strokeStyle = COLORS.lamp;
+  c.lineCap = c.lineJoin = "round";
+  c.lineWidth = 1.6;
+  c.beginPath();
+  c.arc(0, 0, r - 3.5, 0, TAU);
+  c.fill();
+  c.globalAlpha = old * 0.55;
+  c.stroke();
+  c.globalAlpha = old;
+  c.fillStyle = COLORS.lamp;
+  for (let i = 0; i < works.parts; i++) {
+    const angle = (i / works.parts) * TAU + t * 0.004;
+    c.beginPath();
+    c.arc(Math.cos(angle) * r, Math.sin(angle) * r, 1.9, 0, TAU);
+    c.fill();
+  }
+  // One alone fills the middle. Up to four share it. More go round one in the center.
+  const many = kinds.length;
+  const size = [0, 0.56, 0.4, 0.37, 0.33, 0.27, 0.27][many];
+  const away = many === 1 ? 0 : many < 4 ? r * 0.4 : many === 4 ? r * 0.46 : r * 0.57;
+  kinds.forEach((kind, i) => {
+    const middle = many > 4 && i === 0;
+    const angle = -Math.PI / 2 + ((many > 4 ? i - 1 : i) / (many > 4 ? many - 1 : many)) * TAU;
+    c.save();
+    if (!middle) c.translate(Math.cos(angle) * away, Math.sin(angle) * away);
+    c.scale((size * r) / 36, (size * r) / 36);
+    c.lineWidth = 1.9 / size;
+    c.beginPath();
+    figures[kind](c, t + i * 40, works.things.find((thing) => thing.kind === kind));
+    c.stroke();
+    c.restore();
+  });
+  c.restore();
+}
+
 const paths = new WeakMap();
 // Saves from before the paths were kept can work them out again.
 const pathsOf = (works) => {

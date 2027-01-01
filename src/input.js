@@ -1,7 +1,7 @@
 // Turns fingers, the mouse and the keyboard into one list of pointers for the game.
 // With the keyboard, a stand-in finger works whatever has the focus.
 import { THINGS } from "./data/things.js";
-import { nudge, readyGroups } from "./sim/game.js";
+import { nudge, putBack, readyGroups } from "./sim/game.js";
 import { find, handleOf, inReach, landingOf, plain, ROD, rodInReach } from "./sim/works.js";
 import { handOnRod } from "./sim/rodhand.js";
 import { HOME, WATER } from "./sim/fishing.js";
@@ -53,6 +53,7 @@ export function createInput(canvas, view, hooks) {
     input.keys.add(event.code);
     if (event.code === "Tab") cycle(input, hooks.game(), event.shiftKey ? -1 : 1);
     if (event.code === "Escape") input.focus = null;
+    if ((event.code === "Delete" || event.code === "Backspace") && typeof input.focus?.id === "number" && putBack(hooks.game(), input.focus.id)) input.focus = null;
   });
   addEventListener("keyup", (event) => input.keys.delete(event.code));
   addEventListener("blur", () => {

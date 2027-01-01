@@ -114,6 +114,17 @@ export const CHECKPOINTS = {
     CHECKPOINTS.deep(game);
     fill(game);
   },
+  // The same, with a dozen big works already below.
+  abyss: (game) => {
+    for (let i = 0; i < 12; i++) {
+      game.fishing.total = 8;
+      if (i % 3) closed(game);
+      else fill(game);
+      sink(game, readyGroups(game)[0]);
+      run(game, 5);
+    }
+    fill(game);
+  },
   // Everything in the tackle box, affordable, over works of several kinds.
   rich: (game) => {
     CHECKPOINTS.deep(game);

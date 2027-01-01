@@ -5,7 +5,7 @@ import { money } from "../src/format.js";
 import { pack, unpack } from "../src/save.js";
 import { checkpoint } from "../src/sim/checkpoints.js";
 import { priceOf } from "../src/sim/fishing.js";
-import { buy, coverage, createGame, multiplierOf, priceFor, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
+import { buy, coverage, createGame, multiplierOf, priceFor, putBack, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
 import { addThing, find, groups, handleOf, isTended, keptShare, nextFor, plain, ROD, tapeAt } from "../src/sim/works.js";
 
 const run = (game, ticks, pointer) => {
@@ -528,4 +528,31 @@ test("five-part works fall behind bigger ones by the fifth", async () => {
   const [five, heap] = [await at("five"), await at("heap")];
   assert.ok(heap.works[4].rate > five.works[4].rate * 20, `${heap.works[4].rate} against ${five.works[4].rate}`);
   assert.ok(heap.earned > five.earned * 20);
+});
+
+test("anything dragged onto the tackle box goes back for what it cost", () => {
+  const game = checkpoint("rich", 1);
+  game.money = 1e17;
+  const before = game.money;
+  while (buy(game, "copier"));
+  assert.equal(game.works.things.length, 24);
+  run(game, 60);
+  const carry = (thing, x, y) => {
+    const from = { x: thing.x - 28, y: thing.y + 24 };
+    run(game, 30, (i) => ({ x: from.x + ((x - from.x) * i) / 29, y: from.y + ((y - from.y) * i) / 29 }));
+    lift(game, x, y);
+  };
+  const thing = game.works.things[0];
+  const { paid } = thing;
+  const money = game.money;
+  carry(thing, 340, 660);
+  assert.equal(game.works.things.length, 23);
+  assert.ok(Math.abs(game.money - money - paid - (sunkRate(game) * 31) / 60) < paid * 1e-6);
+  // Dropped anywhere else, it floats back.
+  carry(game.works.things[0], 120, 660);
+  run(game, 30);
+  assert.equal(game.works.things.length, 23);
+  assert.ok(game.works.things[0].y <= 520);
+  while (game.works.things.length) putBack(game, game.works.things[0].id);
+  assert.ok(Math.abs(game.money / before - 1) < 0.01, "nothing is gained or lost by changing your mind");
 });

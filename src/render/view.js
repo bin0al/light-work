@@ -7,7 +7,7 @@ import { PUSH, readyGroups } from "../sim/game.js";
 import { handOnRod } from "../sim/rodhand.js";
 import { find, handleOf, inReach, isTended, landingOf, links, plain, ROD, rodInReach } from "../sim/works.js";
 import { box, circle, COLORS, ellipse, glow, INK, line, mix, poly, shape, shine, text } from "./ink.js";
-import { paintLights } from "./deep.js";
+import { paintLights, paintMedallion } from "./deep.js";
 import { fishFromAbove, fishFromSide } from "./fish.js";
 import { arm, drawThing, minnow, sunkenPicture } from "./things.js";
 
@@ -22,7 +22,7 @@ export function createView(canvas) {
 
 export function resize(view) {
   const { canvas } = view;
-  const ratio = Math.min(devicePixelRatio || 1, 2);
+  const ratio = Math.min(devicePixelRatio || 1, view.sharp || 2);
   const [w, h] = [canvas.clientWidth, canvas.clientHeight];
   canvas.width = Math.round(w * ratio);
   canvas.height = Math.round(h * ratio);
@@ -113,11 +113,11 @@ function paintBackdrop(view) {
       shape(s, COLORS.cream, circle(x, y, 3.5), 1.2);
     }
   };
-  pad(30, 612, 21, 0.4, true);
-  pad(66, 640, 14, 2.2);
-  pad(22, 655, 12, 4);
-  pad(372, 606, 19, 2.8);
-  pad(343, 634, 13, 5.2);
+  pad(22, 640, 21, 0.4, true);
+  pad(60, 660, 14, 2.2);
+  pad(20, 680, 12, 4);
+  pad(382, 636, 19, 2.8);
+  pad(350, 658, 13, 5.2);
   pad(382, 96, 14, 1);
   // The jetty.
   shape(s, "rgba(2,12,16,.35)", box(163, 600, 92, bottom - 560, 4), 0);
@@ -158,7 +158,7 @@ function paintSurface(c, view) {
 const pictures = new WeakMap();
 // The deep moves slowly, so it's painted small and only every third tick, then laid
 // down in one piece. The softness suits it, and a full pond stays quick on a phone.
-const DEEP = { left: -20, top: 60, width: 440, height: 540, scale: 1.25 };
+const DEEP = { left: 0, top: 70, width: 400, height: 560, scale: 1.6 };
 function drawDeep(c, view, game) {
   view.deep ||= Object.assign(document.createElement("canvas"), { width: DEEP.width * DEEP.scale, height: DEEP.height * DEEP.scale });
   const stamp = `${Math.floor(view.tick / 3)} ${game.sunk.length}`;
@@ -172,42 +172,70 @@ function drawDeep(c, view, game) {
   }
   c.drawImage(view.deep, DEEP.left, DEEP.top, DEEP.width, DEEP.height);
 }
+// Older works circle slowly round the edge of the pond, each in its own place in the
+// line. The way leads past the jetty, where nothing floats, so each comes by in full view.
+const SLOTS = 16;
+const RING = { left: 58, right: 342, top: 142, bottom: 584, round: 62 };
+function onRing(share) {
+  const { left, right, top, bottom, round } = RING;
+  const [w, h, turn] = [right - left - round * 2, bottom - top - round * 2, (Math.PI / 2) * round];
+  let at = (((share % 1) + 1) % 1) * (2 * (w + h) + 4 * turn);
+  // Each side, then the corner after it.
+  for (const [x, y, dx, dy, long, cx, cy, from] of [
+    [left + round, bottom, 1, 0, w, right - round, bottom - round, Math.PI / 2],
+    [right, bottom - round, 0, -1, h, right - round, top + round, 0],
+    [right - round, top, -1, 0, w, left + round, top + round, -Math.PI / 2],
+    [left, top + round, 0, 1, h, left + round, bottom - round, Math.PI],
+  ]) {
+    if (at < long) return [x + dx * at, y + dy * at];
+    at -= long;
+    if (at < turn) return [cx + Math.cos(from - at / round) * round, cy + Math.sin(from - at / round) * round];
+    at -= turn;
+  }
+  return [left + round, bottom];
+}
+const mixed = (from, to, u) => from + (to - from) * u;
 function paintSunk(c, view, game) {
   const { sunk } = game;
   const t = view.tick;
   const easeOf = (works) => 1 - (1 - Math.min(1, works.t / 260)) ** 2.2;
-  const shown = sunk.slice(-24);
-  // How many lie on top of each, counted smoothly so nothing jumps when another goes down.
-  let age = shown.reduce((sum, works) => sum + easeOf(works), 0);
-  for (const [k, works] of shown.entries()) {
+  const shown = sunk.slice(-SLOTS - 1);
+  // The oldest of all are only sparks.
+  for (let i = 0; i < Math.min(60, sunk.length - shown.length); i++) {
+    const angle = i * 2.39996 + t * 0.0003;
+    glow(c, 200 + Math.cos(angle) * (20 + Math.sqrt(i) * 14), 340 + Math.sin(angle) * (30 + Math.sqrt(i) * 20), 9, COLORS.lamp, 0.8);
+  }
+  shown.forEach((works, k) => {
     const i = sunk.length - shown.length + k;
     const ease = easeOf(works);
-    age = Math.max(0, age - ease);
-    const spread = Math.max(...works.things.map((thing) => Math.hypot(thing.x, thing.y) + 40));
-    // The newest lies largest, in the middle. Wide works shrink more, so each keeps to its own patch.
-    const size = 1 - (1 - Math.min(0.72, 112 / spread) * Math.max(0.4, 1 - age * 0.15)) * ease;
-    // All of it wheels very slowly, so what a handle hides now comes out later.
-    const angle = i * 2.39996 + 0.6 + t * 0.00022;
-    const away = Math.min(1, 0.1 + 0.62 * Math.sqrt(age * 0.7)) * (age > 8 ? 0.75 + 0.25 * Math.sin(i * 2.1) : 1);
-    const sx = works.x + (200 + Math.cos(angle) * 128 * away - works.x) * ease;
-    const sy = works.y + (325 + Math.sin(angle) * 185 * away - works.y) * ease;
+    // Folding up begins when the next one comes down on top.
+    const fold = k < shown.length - 1 ? easeOf(shown[k + 1]) : 0;
+    const [rx, ry] = onRing((i * 7) / SLOTS + 0.07 + t * 0.00004);
+    const x = mixed(mixed(works.x, 200, ease), rx, fold);
+    const y = mixed(mixed(works.y, 325, ease), ry, fold);
     c.save();
-    c.translate(sx, sy);
-    c.scale(size, size);
-    const strong = Math.max(0.2, 1 - age * 0.13);
-    c.globalAlpha = strong;
-    glow(c, 0, 0, Math.min(190, spread * 1.3), "#3f8f7c", 0.34 * ease);
-    // The tin itself fades as it goes down. Its lights are what stays.
-    if (age < 4) {
+    c.translate(x, y);
+    if (fold < 1) {
+      const spread = Math.max(...works.things.map((thing) => Math.hypot(thing.x, thing.y) + 40));
+      const size = mixed(1, Math.min(0.72, 118 / spread), ease) * (1 - fold * 0.7);
+      c.save();
+      c.scale(size, size);
+      glow(c, 0, 0, Math.min(190, spread * 1.3), "#3f8f7c", 0.34 * ease * (1 - fold));
+      // The tin itself fades as it goes down. Its lights are what stays.
       if (!pictures.has(works)) pictures.set(works, sunkenPicture(works));
       const { canvas, reach } = pictures.get(works);
-      c.globalAlpha = strong * (1 - ease * (0.62 + 0.2 * view.busy));
+      c.globalAlpha = (1 - fold) * (1 - ease * (0.62 + 0.2 * view.busy));
       c.drawImage(canvas, -reach, -reach, reach * 2, reach * 2);
+      c.globalAlpha = 1 - fold;
+      paintLights(c, works, t, ease * 0.9, true, mixed(1, Math.min(1.2, 0.7 / size), ease));
+      c.restore();
     }
-    c.globalAlpha = 1;
-    paintLights(c, works, t, ease * strong * 0.9, age < 4, 1 + (Math.min(1.9, 0.62 / size) - 1) * ease);
+    if (fold > 0) {
+      c.globalAlpha = fold * (shown.length > SLOTS && k === 0 ? 1 - easeOf(shown.at(-1)) : 1);
+      paintMedallion(c, works, t, 35);
+    }
     c.restore();
-  }
+  });
 }
 
 // ---- The player, the cat and the rod ----------------------------------------
@@ -388,17 +416,23 @@ function paintLesson(c, view, game) {
     c.restore();
     return;
   }
-  c.fillStyle = "rgba(4,16,20,.62)";
-  c.beginPath();
-  c.rect(view.left - 5, view.top - 5, view.right - view.left + 10, view.bottom - view.top + 10);
-  c.moveTo(hand.x + RULES.reach, hand.y);
-  c.arc(hand.x, hand.y, RULES.reach, 0, TAU, true);
   const rod = !lesson.started && rodInReach(hand);
-  if (rod) (c.moveTo(ROD.x + 32, ROD.y), c.arc(ROD.x, ROD.y, 32, 0, TAU, true));
+  const around = (x, y, r) => {
+    c.beginPath();
+    c.rect(view.left - 5, view.top - 5, view.right - view.left + 10, view.bottom - view.top + 10);
+    c.moveTo(x + r, y);
+    c.arc(x, y, r, 0, TAU, true);
+  };
+  c.save();
+  // Two lights that overlap: one cut from the clip, the other from the fill.
+  if (rod) (around(ROD.x, ROD.y + 8, 52), c.clip("evenodd"));
+  c.fillStyle = "rgba(4,16,20,.62)";
+  around(hand.x, hand.y, RULES.reach);
   c.fill("evenodd");
+  c.restore();
   if (rod) {
-    c.globalAlpha = 0.5 + 0.3 * Math.sin(view.tick * 0.1);
-    line(c, COLORS.cream, 2.5, (c) => c.arc(ROD.x, ROD.y, 30, 0, 7));
+    c.globalAlpha = 0.75 + 0.25 * Math.sin(view.tick * 0.1);
+    line(c, COLORS.cream, 4, (c) => c.arc(ROD.x, ROD.y + 8, 50 + Math.sin(view.tick * 0.1) * 2, 0, 7));
   }
   c.globalAlpha = 0.35;
   line(c, COLORS.cream, 7, (c) => c.arc(hand.x, hand.y, RULES.reach, 0, 7));
@@ -524,6 +558,7 @@ export function feed(view, game) {
     else if (type === "copied") ring(view, x, y, 52, 0.6);
     else if (type === "flung") ((view.shake = Math.max(view.shake, event.who === "player" ? 2.5 : 0)), ring(view, x, y, 58, 0.6));
     else if (type === "landed") event.wet ? (splash(view, x, y, 7), ring(view, x, y, 36, 0.8)) : ring(view, x, y, 30, 0.4);
+    else if (type === "putback") pop(view, `+${money(event.refund)}`, x, y, 17);
     else if (type === "tookrod") pop(view, "yours again", x + 44, y - 34, 14);
     else if (type === "plop") (ring(view, x, y, 46, 0.9), ring(view, x, y, 70, 0.5, 9), splash(view, x, y, 9));
     else if (type === "clonk") ((view.shake = 3), splash(view, x, y, 4));
@@ -626,7 +661,9 @@ export function draw(view, game) {
     if (!up) minnow(c, good.x, good.y, (good.angle || 0) + Math.sin(t * 0.5 + good.y) * 0.16, good);
   }
   const tended = new Map(works.things.map((thing) => [thing.id, isTended(works, thing)]));
-  for (const thing of [...works.things].sort((a, b) => a.y - b.y)) {
+  const afloat = [...works.things].sort((a, b) => a.y - b.y);
+  for (const thing of afloat) {
+    if (thing.dragged) continue;
     const share = pushOf(game, thing);
     c.save();
     c.globalAlpha = 1 - share * 0.45;
@@ -656,6 +693,14 @@ export function draw(view, game) {
   for (const thing of works.things) if (thing.kind === "hand" && thing.id !== game.lesson?.hand && !thing.arrive && !thing.fishing) arm(c, thing, t);
   paintLanterns(c, view, game);
   paintAngler(c, view, game);
+  for (const thing of afloat) if (thing.dragged) {
+    c.save();
+    c.translate(thing.x, thing.y);
+    if (thing.boxed) c.scale(0.6, 0.6);
+    c.translate(-thing.x, -thing.y);
+    drawThing(c, thing, tended.get(thing.id), t);
+    c.restore();
+  }
   for (const thing of works.things) if (thing.fishing) arm(c, thing, t);
   paintAim(c, view, game);
   paintLine(c, view, game);

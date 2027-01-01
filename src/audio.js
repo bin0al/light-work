@@ -131,6 +131,7 @@ const sounds = {
   wound: (e) => tone(1500, { to: 1900, long: 0.03, loud: quiet(e, 0.06), type: "square", cut: 3000 }),
   rundown: () => [0, 1, 2].forEach((i) => tone(700 - i * 130, { to: 560 - i * 130, long: 0.1, loud: 0.07, wait: i * 0.12 })),
   bought: () => (pluck(4, { base: 330 }), pluck(7, { base: 330, wait: 0.08 }), sounds.splash({ cm: 20 })),
+  putback: () => (tone(300, { to: 180, long: 0.12, loud: 0.22 }), pluck(3, { base: 330, wait: 0.07, long: 0.3 })),
   pushing: () => tone(196, { to: 110, long: 0.9, loud: 0.12, type: "triangle", attack: 0.05 }),
   cat: () => (tone(420, { to: 640, long: 0.16, loud: 0.1, type: "triangle", attack: 0.03 }), [0, 1, 2, 3, 4, 5].forEach((i) => tone(74, { to: 62, long: 0.07, loud: 0.12, type: "triangle", wait: 0.22 + i * 0.085 }))),
   knock: () => tone(840, { to: 760, long: 0.12, loud: 0.12, type: "triangle" }),

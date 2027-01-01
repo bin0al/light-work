@@ -136,9 +136,17 @@ if (harness) {
 } else {
   let last = performance.now();
   let owed = 0;
+  let slow = 16;
   const loop = (now) => {
     const passed = now - last;
     last = now;
+    // A phone that can't keep up gets a softer picture before it gets a slower game.
+    if (passed < 200) slow += (passed - slow) * 0.03;
+    if (slow > 27 && view.ratio > 1) {
+      view.sharp = Math.max(1, view.ratio - 0.35);
+      slow = 16;
+      resize(view);
+    }
     // After a long pause, pay what the sunken works earned instead of replaying it.
     if (passed > 2000) earnAway(passed / 1000);
     owed = Math.min(owed + Math.min(passed, 2000), TICK * 5);

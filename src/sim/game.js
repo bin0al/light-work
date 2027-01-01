@@ -73,8 +73,22 @@ export function buy(game, kind) {
   const { x, y } = freeSpot(game, THINGS[kind].radius);
   const thing = addThing(game.works, kind, x, y);
   thing.arrive = 50;
+  thing.paid = price;
   game.queued.push({ type: "bought", kind, id: thing.id, x, y });
   return thing;
+}
+
+// Dragged onto the tackle box, a thing goes back for exactly what it cost. A full pond
+// can always be changed, and nothing is gained by hoarding.
+export const overBox = (x, y) => x > 296 && y > 596;
+export function putBack(game, id) {
+  const thing = find(game.works, id);
+  if (!thing || game.lesson) return false;
+  const refund = thing.paid ?? THINGS[thing.kind].price;
+  game.works.things = game.works.things.filter((one) => one !== thing);
+  game.money += refund;
+  game.queued.push({ type: "putback", kind: thing.kind, x: 340, y: 610, refund });
+  return true;
 }
 
 // The open water nearest the middle, so new things land within reach of old ones.
@@ -269,7 +283,10 @@ function tickPointer(game, pointer) {
     pointer.moved = true;
     thing.dragged = true;
     thing.x = clamp(pointer.x + pointer.offX, POND.left, POND.right);
-    thing.y = clamp(pointer.y + pointer.offY, POND.top, POND.bottom);
+    // It can be carried off the water, but only as far as the tackle box.
+    pointer.box = overBox(pointer.x, pointer.y);
+    thing.y = clamp(pointer.y + pointer.offY, POND.top, pointer.y > 560 ? 690 : POND.bottom);
+    thing.boxed = pointer.box;
   }
 }
 
@@ -293,6 +310,8 @@ function release(game, pointer) {
   }
   if (pointer.job === "drag" && thing) {
     thing.dragged = false;
+    thing.boxed = false;
+    if (pointer.moved && pointer.box && !pointer.cancelled) return void putBack(game, thing.id);
     if (pointer.moved) thing.loose = works.tick;
     if (!pointer.moved) {
       if (thing.kind === "hand") startLesson(game, thing.id);

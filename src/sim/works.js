@@ -518,6 +518,7 @@ function settle(works) {
     }
   }
   for (const thing of things) {
+    if (thing.dragged) continue;
     thing.x = clamp(thing.x, POND.left, POND.right);
     thing.y = clamp(thing.y, POND.top, POND.bottom);
   }
