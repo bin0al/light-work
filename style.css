@@ -71,3 +71,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   #buy { min-height: 48px; }
   #hint { margin-top: 6px; }
 }
+/* A phone on its side has no room between the two buttons, but plenty beside them. */
+@media (max-height: 560px) and (min-aspect-ratio: 8/5) {
+  #hint.low { left: calc(50vw + 27.7vh + 12px); transform: none; max-width: min(50vw - 27.7vh - 26px, 300px); }
+}

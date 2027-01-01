@@ -6,7 +6,7 @@ import { money } from "../src/format.js";
 import { pack, unpack } from "../src/save.js";
 import { checkpoint } from "../src/sim/checkpoints.js";
 import { priceOf } from "../src/sim/fishing.js";
-import { buy, coverage, createGame, multiplierOf, priceFor, putBack, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
+import { buy, coverage, createGame, multiplierOf, nudge, priceFor, putBack, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
 import { addThing, find, groups, handleOf, isTended, keptShare, nextFor, plain, ROD, tapeAt } from "../src/sim/works.js";
 
 const run = (game, ticks, pointer) => {
@@ -606,4 +606,55 @@ test("all of the lit ring answers for the rod, and a hand too far from it says s
       if (hand === near) (run(game, 60), (game.lesson = null), run(game, 5));
     }
   }
+});
+
+test("arrow keys carry a thing past its neighbours, on any pond", () => {
+  for (const name of ["crowd", "heap"]) {
+    const count = checkpoint(name, 1).works.things.length;
+    for (let i = 0; i < count; i++) {
+      const game = checkpoint(name, 1);
+      const thing = game.works.things[i];
+      const from = { x: thing.x, y: thing.y };
+      const to = { x: thing.x, y: thing.y > 300 ? 130 : 490 };
+      const step = Math.sign(to.y - thing.y) * 3;
+      while (Math.abs(thing.y - to.y) > 3) (nudge(game, thing.id, 0, step), run(game, 1));
+      assert.ok(thing.dragged);
+      run(game, 200);
+      assert.ok(!thing.dragged && !game.carry);
+      assert.ok(Math.hypot(thing.x - to.x, thing.y - to.y) < 110, `${name} ${thing.kind} ${i} went from ${from.x},${from.y} to ${thing.x},${thing.y}`);
+    }
+  }
+});
+
+test("a hand can be dragged during its lesson, and a tap still calls the lesson off", () => {
+  const game = checkpoint("rod", 1);
+  const hand = of(game, "hand").find((one) => !one.tape) || of(game, "hand")[0];
+  const glove = () => ({ x: hand.x - 20, y: hand.y });
+  const tap = () => (run(game, 3, glove), lift(game, glove().x, glove().y));
+  tap();
+  assert.equal(game.lesson.hand, hand.id);
+  const [start, x] = [glove(), hand.x];
+  run(game, 20, (i) => ({ x: start.x, y: start.y - i * 6 }));
+  lift(game, start.x, start.y - 114);
+  run(game, 60);
+  assert.equal(game.lesson?.hand, hand.id, "still being taught");
+  assert.ok(Math.hypot(hand.x - x, hand.y - start.y) > 60, "and it moved");
+  tap();
+  assert.equal(game.lesson, null);
+  // Onto the tackle box in the middle of a lesson: it goes back, and the lesson with it.
+  tap();
+  const at = glove();
+  run(game, 20, (i) => ({ x: at.x + ((345 - at.x) * i) / 19, y: at.y + ((660 - at.y) * i) / 19 }));
+  lift(game, 345, 660);
+  assert.equal(game.lesson, null);
+  assert.ok(!game.works.things.includes(hand));
+});
+
+test("putting back a hand lets go of whatever it was holding", () => {
+  const game = checkpoint("heap", 1);
+  const grips = () => game.works.things.find((thing) => thing.gripping);
+  for (let i = 0; i < 600 && !grips(); i++) run(game, 1);
+  const held = find(game.works, grips().gripping);
+  putBack(game, grips().id);
+  assert.equal(held.holder, null);
 });

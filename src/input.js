@@ -76,8 +76,11 @@ function places(game) {
   }
   if (lesson?.rod) return [{ id: teacher.id, part: "glove", x: teacher.x - 20, y: teacher.y, r: 17 }];
   if (teacher && !lesson.started && rodInReach(teacher)) list.push({ id: "rod", part: "rod", ...ROD });
+  const glove = teacher && !lesson.started && { id: teacher.id, part: "glove", x: teacher.x - 20, y: teacher.y, r: 17 };
   if (!lesson) for (const group of readyGroups(game)) list.push({ id: `lamp${group.key}`, part: "lamp", ...group.lamp, r: 24 });
-  return list.sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x);
+  list.sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x);
+  // The hand being taught comes first: it can still be moved, or excused.
+  return glove ? [glove, ...list] : list;
 }
 const same = (focus) => (place) => focus && place.id === focus.id && place.part === focus.part;
 // What a keyboard player's flick is aimed at: the arrow keys choose, and it starts on the farthest catcher.

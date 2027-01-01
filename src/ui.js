@@ -139,12 +139,12 @@ function hintFor(ui, game, keyboard) {
   const { rod, total } = fishing;
   const tips = (game.tips ||= {});
   const has = (kind) => works.things.find((thing) => thing.kind === kind);
-  if (lesson?.rod) return game.tips.rod ? "It's watching." : keyboard ? "It's watching you fish. Tab, then Space to stop." : "It's watching you fish. Tap it to stop.";
-  const pupil = lesson && works.things.find((thing) => thing.id === lesson.hand);
-  if (pupil && !lesson.started && !rodInReach(pupil) && !works.things.some((thing) => inReach(pupil, thing))) return "Nothing in its reach. Drag it closer to something.";
-  if (lesson) return lesson.started ? (lesson.idle > 30 ? "Anything else?" : "It's watching.") : keyboard ? "Show it: Tab to a handle or the rod, hold Space." : rodInReach(pupil) ? "Show it a handle, or your rod." : "Show it. Work any handle in the light.";
   const carried = works.things.find((thing) => thing.dragged);
   if (carried?.boxed) return `Let go to put it back for ${money(carried.paid ?? THINGS[carried.kind].price)}.`;
+  if (lesson?.rod) return game.tips.rod ? "It's watching." : keyboard ? "It's watching you fish. Tab, then Space to stop." : "It's watching you fish. Tap it to stop.";
+  const pupil = lesson && works.things.find((thing) => thing.id === lesson.hand);
+  if (pupil && !lesson.started && !rodInReach(pupil) && !works.things.some((thing) => inReach(pupil, thing))) return keyboard ? "Nothing in its reach. Arrows move it closer." : "Nothing in its reach. Drag it closer to something.";
+  if (lesson) return lesson.started ? (lesson.idle > 30 ? "Anything else?" : "It's watching.") : keyboard ? "Show it: Tab to a handle or the rod, hold Space." : rodInReach(pupil) ? "Show it a handle, or your rod." : "Show it. Work any handle in the light.";
   if (rod.state === "fight" && !handOnRod(game)) {
     if (rod.tension > 0.86 && total < 12) return "Let go! Let it run.";
     if (total < 1) return keyboard ? "Hold Space to reel." : "Hold to reel it in.";

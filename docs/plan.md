@@ -1,38 +1,38 @@
 # Plan: Light Work
 
-The `## Now` section is loaded into every session. Keep it accurate and under about 40 lines.
+The `## Now
 
-## Now
+**Milestone 3: hands for the hands**
 
-**Milestone 2: the heap**
+Question it answers: when the chores of automating are themselves automated, does it feel like a joke that keeps getting better, and like something the player composed?
 
-Question it answers: does being buried in profitable chores feel funny and absorbing, and is there enough to compose?
-
-Before starting, read the player's reaction to milestone 1 and fix the cause of it first. No person had played it when this was written.
+Before starting, read the player's reaction to milestones 1 and 2 and fix the cause of it first. No person had played either when this was written.
 
 Checks:
 
-- [ ] At least three new contraptions, each with a gesture not used before. Each changes how goods behave, not only what they're worth, and the best layout differs from "more of the same"
-- [ ] A spare hand can be put on the rod. It repeats the player's own cast, and the player can always take the rod back
-- [ ] By the fifth works, a `sim` bot that only builds five-part works falls well behind one that builds bigger ones
-- [ ] A screenshot of a bot's pond at its busiest shows handles covering most of the castable water, and every handle can still be told apart and pressed at 360x640
-- [ ] Sunken works look different according to what they're made of, and stay readable under a busy surface
-- [ ] Fishing still plays and pays exactly as it did
-- [ ] A day-one save loads, with everything in it still working
+- [ ] The tackle box can be brought out onto the water as a contraption with its own handle, and a hand shown how to use it buys things with nobody touching the screen
+- [ ] A hand can be shown how to teach: it repeats a lesson the player gave, and the hand it taught then works a handle by itself
+- [ ] A whole works can be copied in one gesture, for what its parts cost, and the copy runs with the same strokes as the original
+- [ ] A hand can hold a lamp, so a finished works sinks without the player. The player can always stop it, and nothing unfinished ever sinks
+- [ ] From the `heap` checkpoint, a `sim` bot builds a pond that buys, teaches and sinks at least three works in a row with no input
+- [ ] Each of these is a brass handle on the water, with no new menu, and a blind playtester works out at least two of them unaided
+- [ ] Fishing still plays and pays exactly as it did, and saves from milestones 1 and 2 load with everything in them still working
 
-State: built, under review.
+State: not started.
 
-Useful: `play goto` takes start, shop, saved, chores, hands, counter (one of each new contraption, trays loaded), rod (two hands by the jetty), ready, sunk, deep, crowd, heap (24 parts, all running) or rich (everything affordable). `play goto busiest` opens the fullest pond of the last `play sim` run. `play start --size 360x640` sets the window. `play state` lists each thing's links and how much castable water is covered. A checkpoint name in `playtest/begin` opens every session there, for blind testers. Two agents can't share one folder's session, so give one of them a clone. `node tools/check-real.mjs` plays in real time with touch and keys; `node tools/check-live.mjs` checks the published page; `node tools/compose.mjs 3 --kinds mill,stamp,horn` searches for the best layout and shows what the rules reward. Bots: angler, holder, steady, small, big, five (the best five-part works), heap (grows to fill the pond). Real saves from milestone 1 are in `tests/fixtures/`.
+Useful: `play goto` takes start, shop, saved, chores, hands, counter (one of each new contraption, trays loaded), rod (two hands by the jetty), ready, sunk, deep, crowd, heap (24 parts, all running) or rich (everything affordable). `play goto abyss` opens a pond with many sunken works, and `play goto busiest` the fullest pond of the last `play sim` run. `play start --size 360x640` sets the window. `play state` lists each thing's links and how much castable water is covered. A checkpoint name in `playtest/begin` opens every session there, for blind testers. Two agents can't share one folder's session, so give one of them a clone. `node tools/check-real.mjs` plays in real time with touch and keys; `node tools/check-live.mjs` checks the published page; `node tools/compose.mjs 3 --kinds mill,stamp,horn` searches for the best layout and shows what the rules reward. Bots: angler, holder, steady, small, big, five (the best five-part works), heap (grows to fill the pond). Real saves from milestone 1 are in `tests/fixtures/`.
 
-Known: sound has never been heard by anyone, and it hasn't run on a real phone.
+Known: nobody has heard the sound, and it hasn't run on a real phone. The `heap` checkpoint takes about 80 ms a frame on a slowed processor without a GPU and about 16.5 ms with one; the picture softens when frames stay slow, which hasn't been seen happening. The "$ a second" figure swings after a big lot sells. With 24 things bought and never arranged, a dropped one can still partly cover another, though every handle responds.
+
+Next step: start with the floating tackle box, because the other three need something to buy.
 
 ## Next
 
-- **Milestone 3: hands for the hands.** Copying whole works, automating the teaching, the shop and the sinking itself
 - **Milestone 4: open water.** The escalation tuned past duodecillions, the last handle, taking the rod back
 - **Milestone 5: polish.** Sound, journal secrets, pacing from real play
 
 ## Done
 
+- **Milestone 2: the heap.** The Launderette, Exporter and Photocopier, minnows that find their own way, a hand for the rod, and sunken works drawn as light. Passed all seven checks on the third review. Bots sink their fifth works after 15 to 24 minutes; the one that builds big earns hundreds of times more by then than the one that builds five-part works
 - **Milestone 1: first playable.** Fishing, three contraptions, spare hands that copy you, and sinking. Passed on the second review; first sinking takes bots about 6.5 minutes
 - **Milestone 0: the harness.** Repeatable, loud on errors, and the live page loads clean

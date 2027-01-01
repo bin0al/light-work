@@ -8,13 +8,13 @@ const VERSION = 2;
 const AWAY_LIMIT = 12 * 60 * 60;
 
 export function pack(game) {
-  const { pointers, events, queued, groups, lesson, push, ...rest } = game;
+  const { pointers, events, queued, groups, lesson, push, carry, ...rest } = game;
   return JSON.stringify({ version: VERSION, at: Date.now(), game: rest });
 }
 export function unpack(text) {
   const saved = JSON.parse(text);
   if (!(saved.version >= 1 && saved.version <= VERSION)) return null;
-  const game = { ...createGame(1), ...saved.game, pointers: {}, events: [], queued: [], groups: [], lesson: null, push: null };
+  const game = { ...createGame(1), ...saved.game, pointers: {}, events: [], queued: [], groups: [], lesson: null, push: null, carry: null };
   game.works.events = [];
   game.works.multiplier = multiplierOf(game);
   game.works.goods = game.works.goods.map((good) => ({ ...plain(good.value), ...good }));

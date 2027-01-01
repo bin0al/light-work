@@ -24,6 +24,7 @@ export function createGame(seed = 1) {
     groups: [],
     lesson: null,
     push: null,
+    carry: null, // what the arrow keys are moving
     pointers: {},
     surfaceRate: 0,
     sales: [], // what was sold in each of the last ten seconds
@@ -85,6 +86,8 @@ export function putBack(game, id) {
   const thing = find(game.works, id);
   if (!thing || game.lesson) return false;
   const refund = thing.paid ?? THINGS[thing.kind].price;
+  const held = thing.gripping && find(game.works, thing.gripping);
+  if (held) letGo(game.works, held, thing.id);
   game.works.things = game.works.things.filter((one) => one !== thing);
   game.money += refund;
   game.queued.push({ type: "putback", kind: thing.kind, x: 340, y: 610, refund });
@@ -184,9 +187,12 @@ function thingAt(game, x, y) {
   return body ? { thing: body, part: "body" } : null;
 }
 
+const startDrag = (pointer, thing) => void Object.assign(pointer, { job: "drag", thing: thing.id, offX: thing.x - pointer.x, offY: thing.y - pointer.y, startX: pointer.x, startY: pointer.y, fromX: thing.x, fromY: thing.y, moved: false, pupil: false });
+
 function press(game, pointer) {
   const { x, y } = pointer;
   const { rod } = game.fishing;
+  setDown(game);
   if (game.lesson) return pressInLesson(game, pointer);
   if (rod.state === "fight" && !handOnRod(game)) return Object.assign(pointer, { job: "rod" }), pressRod(game, x, y);
   const lamp = readyGroups(game).find((group) => distance(x, y, group.lamp.x, group.lamp.y) < 29);
@@ -207,8 +213,7 @@ function press(game, pointer) {
     }
   }
   if (hit) {
-    Object.assign(pointer, { job: "drag", thing: hit.thing.id, offX: hit.thing.x - x, offY: hit.thing.y - y, startX: x, startY: y, fromX: hit.thing.x, fromY: hit.thing.y, moved: false });
-    return;
+    return startDrag(pointer, hit.thing);
   }
   if (distance(x, y, CAT.x, CAT.y) < 24) return (pointer.job = "none"), void game.events.push({ type: "cat", ...CAT });
   // A thumb resting on the jetty or the bank doesn't move the cast.
@@ -237,6 +242,8 @@ function pressInLesson(game, pointer) {
   }
   if (hit?.thing === hand) {
     if (hit.part === "handle") game.events.push({ type: "ownkey", x: hand.x, y: hand.y });
+    // Until it's been shown something it can still be dragged closer. A tap calls the lesson off.
+    else if (!lesson.started) (startDrag(pointer, hand), (pointer.pupil = true));
     else endLesson(game);
     return;
   }
@@ -320,9 +327,13 @@ function release(game, pointer) {
   if (pointer.job === "drag" && thing) {
     thing.dragged = false;
     thing.boxed = false;
-    if (pointer.moved && pointer.box && !pointer.cancelled) return void putBack(game, thing.id);
+    if (pointer.moved && pointer.box && !pointer.cancelled) {
+      if (lesson?.hand === thing.id) endLesson(game);
+      if (putBack(game, thing.id)) return;
+    }
     if (pointer.moved) putDown(works, thing, { x: pointer.fromX, y: pointer.fromY });
     if (!pointer.moved) {
+      if (pointer.pupil) return void (lesson?.hand === thing.id && endLesson(game));
       if (thing.kind === "hand") startLesson(game, thing.id);
       else game.events.push({ type: "knock", x: thing.x, y: thing.y });
     }
@@ -350,6 +361,7 @@ export function tickGame(game, pointers = []) {
       delete game.pointers[next.id];
     } else delete game.pointers[next.id];
   }
+  if (game.carry && game.tick - game.carry.t > SET_DOWN) setDown(game);
   const { lesson } = game;
   if (lesson?.rod) {
     // Waiting for the fish is part of what it's shown.
@@ -397,11 +409,29 @@ export function tickGame(game, pointers = []) {
   game.works.events.length = 0;
 }
 
-// Keyboard players move things a step at a time.
+// Keyboard players move things a step at a time. Like a finger, the keys lift a thing
+// over whatever is in the way and put it down after a moment's rest.
+const SET_DOWN = 24;
+function setDown(game) {
+  const { carry } = game;
+  if (!carry) return;
+  game.carry = null;
+  const thing = find(game.works, carry.id);
+  if (!thing) return;
+  thing.dragged = false;
+  putDown(game.works, thing, carry);
+}
 export function nudge(game, id, dx, dy) {
   const thing = find(game.works, id);
   if (!thing) return;
-  thing.loose = game.works.tick;
+  if (game.carry?.id !== id) {
+    if (thing.dragged) return; // a finger has it
+    setDown(game);
+    game.carry = { id, x: thing.x, y: thing.y };
+  }
+  game.carry.t = game.tick;
+  thing.dragged = true;
+  thing.glide = null;
   thing.x = clamp(thing.x + dx, POND.left, POND.right);
   thing.y = clamp(thing.y + dy, POND.top, POND.bottom);
 }
