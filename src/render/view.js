@@ -18,7 +18,7 @@ const TAU = Math.PI * 2;
 const wobble = (i) => Math.sin(i * 12.9898) * 43758.5453 % 1;
 
 export function createView(canvas) {
-  return { canvas, c: canvas.getContext("2d"), scale: 1, x: 0, y: 0, tick: 0, rings: [], drops: [], pops: [], card: null, shake: 0, flash: 0, backdrop: null, catLook: 0, busy: 0, purr: 0, line: [], cursor: null, landings: [], chalk: [] };
+  return { canvas, c: canvas.getContext("2d"), scale: 1, x: 0, y: 0, tick: 0, rings: [], drops: [], pops: [], notes: [], card: null, shake: 0, flash: 0, backdrop: null, catLook: 0, busy: 0, purr: 0, line: [], cursor: null, landings: [], chalk: [] };
 }
 
 export function resize(view) {
@@ -483,7 +483,7 @@ function paintCarried(c, view, game, tended) {
         c.globalAlpha = 1;
       });
       if (parts && next !== null) line(c, COLORS.cream, 2.5, (c) => c.arc(parts[next].x, parts[next].y, 40, 0, 7));
-      if (view.plan.price !== undefined || why) view.label = { words: why || money(price), x: clampTo(x, 60, 340), y: y - 58 };
+      if (view.plan.price !== undefined || why) view.label = { words: why || money(price), x: inside(why || money(price), x, 17), y: y - 58 };
     }
     const cord = (c) => (c.moveTo(handle.x, handle.y), c.quadraticCurveTo((handle.x + x) / 2, (handle.y + y) / 2 + 22, x, y));
     line(c, INK, 7, cord);
@@ -505,8 +505,7 @@ function paintTool(c, view, game, thing) {
       words ||= money(partPrice(game, plan.parts, plan.next));
     }
   } else if (thing.kind === "ditto" && thing.pattern) words ||= money(setPrice(game, thing.pattern));
-  const half = (words?.length || 0) * 3.3 + 6;
-  if (words) text(c, words, clampTo(thing.x, half, 400 - half), thing.y + 41, 12, COLORS.cream);
+  if (words) view.notes.push({ words, x: inside(words, thing.x, 12), y: thing.y + 41 });
 }
 
 // How far under the player has pushed a thing's works, from 0 to 1.
@@ -593,10 +592,17 @@ function splash(view, x, y, amount, lift = 1) {
     view.drops.push({ x, y, z: 2, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed * 0.7, vz: 1.6 + Math.random() * 2.6 * lift, size: 1.3 + Math.random() * 2.3 });
   }
 }
+// Keeps the middle of a label where the whole of it is on the screen.
+const inside = (words, x, size) => {
+  const half = Math.min(196, words.length * size * 0.3 + 6);
+  return clampTo(x, half, 400 - half);
+};
 function pop(view, words, x, y, size = 15, color = COLORS.cream, long = size > 40 ? 150 : 62) {
+  // Said again before it has faded, it starts over instead of piling up.
+  if (!/^[+×]/.test(words)) view.pops = view.pops.filter((one) => one.words !== words || Math.hypot(one.x - x, one.y - y) > 60);
   const near = view.pops.find((one) => one.age < 10 && Math.hypot(one.x - x, one.y - y) < 26);
   if (near) y = near.y - 15;
-  view.pops.push({ words, x: Math.max(40, Math.min(360, x)), y, size, color, long, age: 0 });
+  view.pops.push({ words, x: inside(words, x, size), y, size, color, long, age: 0 });
   if (view.pops.length > 40) view.pops.shift();
 }
 
@@ -825,6 +831,8 @@ export function draw(view, game) {
   }
   paintFocus(c, view);
   if (view.label) text(c, view.label.words, view.label.x, view.label.y, 17);
+  // What a tool has to say isn't hidden by whatever floats beside it.
+  for (const { words, x, y } of view.notes.splice(0)) text(c, words, x, y, 12, COLORS.cream);
   for (const one of view.pops) {
     const u = one.age / one.long;
     c.globalAlpha = Math.min(1, (1 - u) * 2.4);
