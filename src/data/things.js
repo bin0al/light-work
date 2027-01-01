@@ -19,15 +19,16 @@ export const RULES = {
 };
 
 // value: what one action adds. tray: how many minnows wait there.
+// half: half the width and height of a square tin, whose corners stick out past its radius.
 // wants: which minnows it takes. They swim to the nearest contraption that wants
 // them, and to one marked `last` only when nothing else does.
 export const THINGS = {
-  mill: { name: "Minnow Mill", price: 40, growth: 1.7, radius: 42, handle: { type: "crank", x: 15, y: 0, r: 31 }, value: 0.8, does: "Turn the crank. Every turn presses one tin minnow, and somebody always buys it.", gesture: "circle" },
+  mill: { name: "Minnow Mill", price: 40, growth: 1.7, radius: 42, half: [43, 31], handle: { type: "crank", x: 15, y: 0, r: 31 }, value: 0.8, does: "Turn the crank. Every turn presses one tin minnow, and somebody always buys it.", gesture: "circle" },
   stamp: { name: "Certifier", price: 90, growth: 1.7, radius: 39, handle: { type: "press", x: 0, y: -10, r: 27 }, times: 5, tray: 8, wants: (good) => !good.stamped, does: "Press to certify every minnow on its tray as FRESH. They're worth 5 times as much.", gesture: "press" },
   hand: { name: "Spare Hand", price: 150, growth: 1.35, radius: 31, handle: { type: "key", x: 14, y: 0, r: 20 }, does: "Show it something once. It keeps doing exactly that until its spring runs down.", gesture: "circle" },
-  horn: { name: "Auctioneer", price: 900, growth: 1.7, radius: 42, handle: { type: "pull", x: 0, y: 24, r: 26 }, tray: 10, wants: () => true, last: true, does: "Pull the cord and let go to sell the whole tray as one lot. Each minnow sells for its price times the size of the lot.", gesture: "pull" },
+  horn: { name: "Auctioneer", price: 900, growth: 1.7, radius: 42, half: [42, 32], handle: { type: "pull", x: 0, y: 24, r: 26 }, tray: 10, wants: () => true, last: true, does: "Pull the cord and let go to sell the whole tray as one lot. Each minnow sells for its price times the size of the lot.", gesture: "pull" },
   laundry: { name: "Launderette", price: 1500, growth: 1.7, radius: 39, handle: { type: "scrub", x: 0, y: -4, r: 27 }, tray: 8, wants: (good) => good.stamped && good.washes < RULES.washes, does: "Scrub up and down. Each stroke washes the certificate off one minnow, so it can be certified all over again. Tin survives two washes.", gesture: "scrub" },
-  exporter: { name: "Exporter", price: 5000, growth: 1.7, radius: 40, handle: { type: "flick", x: 0, y: 4, r: 27 }, tray: 8, wants: (good) => !good.flown, does: "Flick it toward something far away. The whole tray flies there, and the further a minnow has flown, the more it's worth.", gesture: "flick" },
-  copier: { name: "Photocopier", price: 60000, growth: 1.7, radius: 39, handle: { type: "hold", x: 0, y: -6, r: 27 }, tray: 4, wants: (good) => !good.copied, does: "Hold the lid down. Each flash makes a paper copy of every minnow on the glass, at the same price but blank. Paper can be certified, never washed.", gesture: "hold" },
+  exporter: { name: "Exporter", price: 5000, growth: 1.7, radius: 40, half: [39, 37], handle: { type: "flick", x: 0, y: 4, r: 27 }, tray: 8, wants: (good) => !good.flown, does: "Flick it toward something far away. The whole tray flies there, and the further a minnow has flown, the more it's worth.", gesture: "flick" },
+  copier: { name: "Photocopier", price: 60000, growth: 1.7, radius: 39, half: [37, 38], handle: { type: "hold", x: 0, y: -6, r: 27 }, tray: 4, wants: (good) => !good.copied, does: "Hold the lid down. Each flash makes a paper copy of every minnow on the glass, at the same price but blank. Paper can be certified, never washed.", gesture: "hold" },
 };
 export const SHOP_ORDER = ["mill", "stamp", "hand", "horn", "laundry", "exporter", "copier"];

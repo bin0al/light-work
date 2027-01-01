@@ -5,7 +5,7 @@ import { money } from "./format.js";
 import { fishFromSide } from "./render/fish.js";
 import { portrait } from "./render/things.js";
 import { handOnRod } from "./sim/rodhand.js";
-import { rodInReach } from "./sim/works.js";
+import { inReach, rodInReach } from "./sim/works.js";
 import { buy, hasRoom, readyGroups, shopList, sunkRate } from "./sim/game.js";
 
 const $ = (id) => document.getElementById(id);
@@ -140,7 +140,9 @@ function hintFor(ui, game, keyboard) {
   const tips = (game.tips ||= {});
   const has = (kind) => works.things.find((thing) => thing.kind === kind);
   if (lesson?.rod) return game.tips.rod ? "It's watching." : keyboard ? "It's watching you fish. Tab, then Space to stop." : "It's watching you fish. Tap it to stop.";
-  if (lesson) return lesson.started ? (lesson.idle > 30 ? "Anything else?" : "It's watching.") : keyboard ? "Show it: Tab to a handle or the rod, hold Space." : rodInReach(works.things.find((thing) => thing.id === lesson.hand)) ? "Show it a handle, or your rod." : "Show it. Work any handle in the light.";
+  const pupil = lesson && works.things.find((thing) => thing.id === lesson.hand);
+  if (pupil && !lesson.started && !rodInReach(pupil) && !works.things.some((thing) => inReach(pupil, thing))) return "Nothing in its reach. Drag it closer to something.";
+  if (lesson) return lesson.started ? (lesson.idle > 30 ? "Anything else?" : "It's watching.") : keyboard ? "Show it: Tab to a handle or the rod, hold Space." : rodInReach(pupil) ? "Show it a handle, or your rod." : "Show it. Work any handle in the light.";
   const carried = works.things.find((thing) => thing.dragged);
   if (carried?.boxed) return `Let go to put it back for ${money(carried.paid ?? THINGS[carried.kind].price)}.`;
   if (rod.state === "fight" && !handOnRod(game)) {
@@ -160,7 +162,7 @@ function hintFor(ui, game, keyboard) {
   if (has("exporter")?.tray.length && !tips.flung) return keyboard ? "Hold Space, pick a target with the arrows, let go." : "Flick the dart at something. Harder flies further.";
   if (has("copier")?.tray.length && !tips.copied) return "Hold the Photocopier's brass lid down.";
   const hands = works.things.filter((thing) => thing.kind === "hand");
-  if (!hasRoom(game) && !readyGroups(game).length && (!tips.putback || !has("mill") || hands.length < 2)) return keyboard ? "The pond is full. Delete puts something back." : "The pond is full. Drag something onto the tackle box to put it back.";
+  if (!hasRoom(game) && !readyGroups(game).length && (!has("mill") || hands.length < 2)) return keyboard ? "The pond is full. Delete puts something back." : "The pond is full. Drag something onto the tackle box to put it back.";
   if (hands.length && !tips.learned) return keyboard ? "Tab to the glove and press Space." : "Tap the glove. It wants to be shown something.";
   if (!tips.wound && hands.some((hand) => hand.tape && hand.spring <= 0)) return "It ran down. Turn the key on its back.";
   if (!game.sunk.length && readyGroups(game).length) return "Nothing here needs you. Hold the lamp to sink it. It will keep earning.";

@@ -19,7 +19,8 @@ export function unpack(text) {
   game.works.multiplier = multiplierOf(game);
   game.works.goods = game.works.goods.map((good) => ({ ...plain(good.value), ...good }));
   for (const thing of game.works.things) {
-    Object.assign(thing, { holder: null, dragged: false, boxed: false, pull: 0, press: 0, trail: null, held: 0, flashes: 0, rubX: 0, rubY: 0 });
+    if (thing.glide) Object.assign(thing, thing.glide);
+    Object.assign(thing, { glide: null, holder: null, dragged: false, boxed: false, pull: 0, press: 0, trail: null, held: 0, flashes: 0, rubX: 0, rubY: 0 });
     thing.tray = thing.tray.map((good) => (typeof good === "number" ? { ...plain(good), stamped: thing.kind === "horn" } : good));
     if (thing.kind === "hand") {
       thing.gripping = null;

@@ -435,14 +435,14 @@ function paintLesson(c, view, game) {
   };
   c.save();
   // Two lights that overlap: one cut from the clip, the other from the fill.
-  if (rod) (around(ROD.x, ROD.y + 8, 52), c.clip("evenodd"));
+  if (rod) (around(ROD.x, ROD.y, ROD.r), c.clip("evenodd"));
   c.fillStyle = "rgba(4,16,20,.62)";
   around(hand.x, hand.y, RULES.reach);
   c.fill("evenodd");
   c.restore();
   if (rod) {
     c.globalAlpha = 0.75 + 0.25 * Math.sin(view.tick * 0.1);
-    line(c, COLORS.cream, 4, (c) => c.arc(ROD.x, ROD.y + 8, 50 + Math.sin(view.tick * 0.1) * 2, 0, 7));
+    line(c, COLORS.cream, 4, (c) => c.arc(ROD.x, ROD.y, ROD.r - 1, 0, 7));
   }
   c.globalAlpha = 0.35;
   line(c, COLORS.cream, 7, (c) => c.arc(hand.x, hand.y, RULES.reach, 0, 7));

@@ -6,7 +6,7 @@ import { clamp, distance, turnTo } from "./rng.js";
 const TAU = Math.PI * 2;
 const PULL_FULL = 52;
 export const POND = { left: 46, right: 354, top: 118, bottom: 520 };
-export const ROD = { x: 206, y: 580, r: 30 }; // where a hand takes hold of the rod
+export const ROD = { x: 206, y: 580, r: 50 }; // where a hand takes hold of the rod
 
 export function createWorks(multiplier = 1) {
   return { things: [], goods: [], nextId: 1, multiplier, sold: 0, events: [], tick: 0 };
@@ -496,17 +496,58 @@ export function tickWorks(works, alone = false) {
   if (!alone) settle(works);
 }
 
+// The open water nearest a point, for something that has to go somewhere. Returns null
+// if there's none within `far`. Crowded things may touch, but not cover each other.
+function openWater(works, thing, x, y, far) {
+  for (let r = 0; r <= far; r += 6) {
+    const steps = r ? Math.ceil(r / 1.6) : 1;
+    for (let i = 0; i < steps; i++) {
+      const spot = { x: x + Math.cos((i / steps) * TAU) * r, y: y + Math.sin((i / steps) * TAU) * r };
+      if (spot.x < POND.left || spot.x > POND.right || spot.y < POND.top || spot.y > POND.bottom) continue;
+      const clear = works.things.every((other) => {
+        const at = other.glide || other;
+        return other === thing || distance(spot.x, spot.y, at.x, at.y) >= THINGS[other.kind].radius + THINGS[thing.kind].radius - 8;
+      });
+      if (clear) return spot;
+    }
+  }
+  return null;
+}
+// Something was put down where there's no room. It slides to open water close by, or,
+// in a full pond, trades places with what it landed on.
+export function putDown(works, thing, from) {
+  thing.loose = works.tick;
+  const x = clamp(thing.x, POND.left, POND.right);
+  const y = clamp(thing.y, POND.top, POND.bottom);
+  const cover = (other) => THINGS[other.kind].radius + THINGS[thing.kind].radius - distance(x, y, other.x, other.y);
+  const under = works.things.filter((other) => other !== thing && cover(other) > 8).sort((a, b) => cover(b) - cover(a))[0];
+  if (!under) return;
+  const spot = openWater(works, thing, x, y, 96);
+  if (spot) return void (thing.glide = spot);
+  thing.glide = { x: under.x, y: under.y };
+  under.glide = { ...from };
+}
+
 // Floating things nudge each other apart, and come to rest. `loose` is the tick a thing was last put down.
 function settle(works) {
   const { things } = works;
+  for (const thing of things) {
+    if (!thing.glide || thing.dragged) continue;
+    const { x, y } = thing.glide;
+    thing.x += (x - thing.x) * 0.16;
+    thing.y += (y - thing.y) * 0.16;
+    if (distance(thing.x, thing.y, x, y) < 0.8) ((thing.glide = null), (thing.loose = works.tick));
+  }
+  for (const thing of things) thing.covered = false;
   for (let i = 0; i < things.length; i++) {
     const a = things[i];
     for (let j = i + 1; j < things.length; j++) {
       const b = things[j];
-      if (a.dragged || b.dragged) continue;
+      if (a.dragged || b.dragged || a.glide || b.glide) continue;
       const room = THINGS[a.kind].radius + THINGS[b.kind].radius;
       const gap = distance(a.x, a.y, b.x, b.y);
       if (gap >= room - 0.5) continue;
+      if (gap < room - 16) (a.loose > b.loose ? a : b).covered = true;
       const angle = gap > 0.01 ? Math.atan2(b.y - a.y, b.x - a.x) : i + j;
       const push = Math.min(4, (room - gap) * 0.25 + 0.2);
       // Whatever was just put down makes way. What was already there stays put.
@@ -518,6 +559,9 @@ function settle(works) {
     }
   }
   for (const thing of things) {
+    // Wedged on top of something for a second: go and find some room.
+    thing.wedged = thing.covered ? (thing.wedged || 0) + 1 : 0;
+    if (thing.wedged > 60) ((thing.glide = openWater(works, thing, thing.x, thing.y, 520)), (thing.wedged = 0));
     if (thing.dragged) continue;
     thing.x = clamp(thing.x, POND.left, POND.right);
     thing.y = clamp(thing.y, POND.top, POND.bottom);

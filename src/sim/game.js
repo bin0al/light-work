@@ -2,7 +2,7 @@
 // A pointer is { id, x, y, down }: a finger, the mouse, or the keyboard's stand-in.
 import { RULES, SHOP_ORDER, THINGS } from "../data/things.js";
 import { aimRod, createFishing, pressRod, releaseRod, tickFishing, WATER } from "./fishing.js";
-import { addThing, createWorks, find, finishTape, grab, groups, handleOf, inReach, lampFor, links, letGo, measure, move, POND, ROD, rodInReach, tickWorks } from "./works.js";
+import { addThing, createWorks, find, finishTape, grab, groups, handleOf, inReach, lampFor, links, letGo, measure, move, POND, putDown, ROD, rodInReach, tickWorks } from "./works.js";
 import { handOnRod, learnRod, takeRod, tickRodHand } from "./rodhand.js";
 import { clamp, distance, random } from "./rng.js";
 
@@ -175,7 +175,12 @@ function thingAt(game, x, y) {
     if (gap <= handle.r + 4 && gap / handle.r < nearest) [best, nearest] = [{ thing, part: "handle" }, gap / handle.r];
   }
   if (best) return best;
-  const body = game.works.things.findLast((thing) => distance(x, y, thing.x, thing.y) <= THINGS[thing.kind].radius);
+  // Square tins can be picked up by their corners.
+  const onBody = (thing) => {
+    const { radius, half } = THINGS[thing.kind];
+    return distance(x, y, thing.x, thing.y) <= radius || (half && Math.abs(x - thing.x) <= half[0] && Math.abs(y - thing.y) <= half[1]);
+  };
+  const body = game.works.things.findLast(onBody);
   return body ? { thing: body, part: "body" } : null;
 }
 
@@ -202,7 +207,7 @@ function press(game, pointer) {
     }
   }
   if (hit) {
-    Object.assign(pointer, { job: "drag", thing: hit.thing.id, offX: hit.thing.x - x, offY: hit.thing.y - y, startX: x, startY: y, moved: false });
+    Object.assign(pointer, { job: "drag", thing: hit.thing.id, offX: hit.thing.x - x, offY: hit.thing.y - y, startX: x, startY: y, fromX: hit.thing.x, fromY: hit.thing.y, moved: false });
     return;
   }
   if (distance(x, y, CAT.x, CAT.y) < 24) return (pointer.job = "none"), void game.events.push({ type: "cat", ...CAT });
@@ -219,7 +224,9 @@ function pressInLesson(game, pointer) {
   pointer.job = "none";
   const hit = thingAt(game, pointer.x, pointer.y);
   // Once it's the rod being shown, every press that isn't on the hand is part of it.
-  const onRod = lesson.rod ? hit?.thing !== hand || game.fishing.rod.state === "fight" : !lesson.started && rodInReach(hand) && distance(pointer.x, pointer.y, ROD.x, ROD.y) < ROD.r;
+  const atRod = !lesson.started && hit?.part !== "handle" && hit?.thing !== hand && distance(pointer.x, pointer.y, ROD.x, ROD.y) < ROD.r;
+  if (atRod && !rodInReach(hand)) return void game.events.push({ type: "toofar", x: ROD.x, y: ROD.y - 20 });
+  const onRod = lesson.rod ? hit?.thing !== hand || game.fishing.rod.state === "fight" : atRod;
   if (onRod && !lesson.open) {
     takeRod(game);
     lesson.started = lesson.rod = true;
@@ -283,6 +290,7 @@ function tickPointer(game, pointer) {
     if (!pointer.moved && distance(pointer.x, pointer.y, pointer.startX, pointer.startY) < 7) return;
     pointer.moved = true;
     thing.dragged = true;
+    thing.glide = null;
     thing.x = clamp(pointer.x + pointer.offX, POND.left, POND.right);
     // It can be carried off the water, but only as far as the tackle box.
     pointer.box = overBox(pointer.x, pointer.y);
@@ -313,7 +321,7 @@ function release(game, pointer) {
     thing.dragged = false;
     thing.boxed = false;
     if (pointer.moved && pointer.box && !pointer.cancelled) return void putBack(game, thing.id);
-    if (pointer.moved) thing.loose = works.tick;
+    if (pointer.moved) putDown(works, thing, { x: pointer.fromX, y: pointer.fromY });
     if (!pointer.moved) {
       if (thing.kind === "hand") startLesson(game, thing.id);
       else game.events.push({ type: "knock", x: thing.x, y: thing.y });

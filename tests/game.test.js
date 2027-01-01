@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { THINGS } from "../src/data/things.js";
 import { money } from "../src/format.js";
 import { pack, unpack } from "../src/save.js";
 import { checkpoint } from "../src/sim/checkpoints.js";
@@ -570,4 +571,39 @@ test("showing a hand something it can't reach says so, and doesn't end the lesso
     lift(game, far.x, far.y);
   }
   assert.ok(game.lesson);
+});
+
+const overlap = (a, b) => 1 - Math.hypot(a.x - b.x, a.y - b.y) / (THINGS[a.kind].radius + THINGS[b.kind].radius);
+test("nothing dropped anywhere on a crowded pond ends up on top of something else", () => {
+  const start = pack(checkpoint("heap", 1));
+  const grips = { mill: [-30, 0], stamp: [0, 32], horn: [-38, -12], hand: [-20, 0], laundry: [-33, 12], exporter: [-36, -33], copier: [-33, 30] };
+  for (const size of [24, 16]) for (let i = 0; i < size; i += 3) for (let j = 0; j < size; j++) {
+    if (i === j) continue;
+    const { game } = unpack(start);
+    const { works } = game;
+    works.things = works.things.slice(24 - size);
+    const [thing, to] = [works.things[i], works.things[j]];
+    const [gx, gy] = grips[thing.kind];
+    const from = { x: thing.x + gx, y: thing.y + gy };
+    const goal = { x: to.x + gx, y: to.y + gy };
+    run(game, 12, (k) => ({ x: from.x + ((goal.x - from.x) * k) / 11, y: from.y + ((goal.y - from.y) * k) / 11 }));
+    lift(game, goal.x, goal.y);
+    run(game, 240);
+    for (const a of works.things) for (const b of works.things) if (a.id < b.id) assert.ok(overlap(a, b) < 0.25, `${size} afloat, ${thing.kind} onto ${to.kind}: ${a.kind} and ${b.kind} overlap ${overlap(a, b).toFixed(2)}`);
+  }
+});
+test("all of the lit ring answers for the rod, and a hand too far from it says so", () => {
+  for (const [x, y] of [[240, 575], [170, 590], [206, 625], [214, 548]]) {
+    const game = checkpoint("rod", 1);
+    const [near, far] = of(game, "hand");
+    for (const hand of [near, far]) {
+      run(game, 3, () => ({ x: hand.x - 21, y: hand.y }));
+      lift(game, hand.x - 21, hand.y);
+      tickGame(game, [{ id: 1, x, y, down: true }]);
+      if (hand === near) assert.ok(game.lesson.rod, `${x},${y}`);
+      else assert.ok(game.lesson && game.events.some((event) => event.type === "toofar"));
+      lift(game, x, y);
+      if (hand === near) (run(game, 60), (game.lesson = null), run(game, 5));
+    }
+  }
 });
