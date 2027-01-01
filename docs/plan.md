@@ -27,7 +27,15 @@ Checks:
 - [ ] Each of these is a brass handle on the water, with no new menu, and a blind playtester works out at least two of them unaided
 - [ ] Fishing still plays and pays exactly as it did, and saves from milestones 1 and 2 load with everything in them still working
 
-State: not started.
+State: built, waiting for game-critic.
+
+Blind playtest on 2027-01-01, starting from the `yard` checkpoint, 42 commands, alone in the session. Shots 0453 to 0552 in `playtest/shots/`.
+
+- Floating Tackle Box: worked out and used four times, from the on-screen hint, the picture in its lid and the price.
+- Ditto Machine: worked out and used twice on different targets, from trying it: "nothing there to copy" over open water, then the rings and price over a works.
+- Night School: tried seven times, never worked. Two bugs, both fixed since; not played blind again.
+- A hand holding a lamp: not tried.
+- Caveat: testers are shown recent commit messages, so this one had already read the names "floating tackle box", "night school" and "ditto machine", and that hands can buy, teach, copy and sink. None of that says where the handles are or how they work. Two earlier runs shared one session by accident and don't count.
 
 Useful: `play goto` takes start, shop, saved, chores, hands, counter (one of each new contraption, trays loaded), rod (two hands by the jetty), ready, sunk, deep, crowd, heap (24 parts, all running) or rich (everything affordable). `play goto abyss` opens a pond with many sunken works, and `play goto busiest` the fullest pond of the last `play sim` run. `play start --touch --size 360x640` plays with a real finger, which the game treats differently from a mouse, so use it for anything about feel. `play state` lists each thing's links and how much castable water is covered. A checkpoint name in `playtest/begin` opens every session there, for blind testers. Two agents can't share one folder's session, so give one of them a clone. `node tools/check-real.mjs` plays in real time with touch and keys; `node tools/check-live.mjs` checks the published page; `node tools/compose.mjs 3 --kinds mill,stamp,horn` searches for the best layout and shows what the rules reward. Bots: angler, holder, steady, small, big, five (the best five-part works), heap (grows to fill the pond). Real saves from milestone 1 are in `tests/fixtures/`.
 
