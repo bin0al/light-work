@@ -99,7 +99,7 @@ function* builder(game, plan) {
     const [group] = readyGroups(game);
     // Savor it before letting go.
     yield* rest(180);
-    yield* tap(group.x, group.y);
+    for (let i = 0; i < 70 && readyGroups(game).length; i++) yield group.lamp;
     yield* rest(120);
   }
 }

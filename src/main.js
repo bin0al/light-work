@@ -1,7 +1,7 @@
 import { play, reel, setMuted, sleep, wake } from "./audio.js";
 import { createInput, focusPlace, readPointers } from "./input.js";
 import { createView, draw, feed, resize, tickView } from "./render/view.js";
-import { forget, load, pack, store, unpack } from "./save.js";
+import { forget, load, pack, rememberMuted, store, unpack, wasMuted } from "./save.js";
 import { checkpoint } from "./sim/checkpoints.js";
 import { createGame, sunkRate, tickGame } from "./sim/game.js";
 import { isTended, keptShare } from "./sim/works.js";
@@ -20,7 +20,7 @@ const mute = () => {
   muted = !muted;
   setMuted(muted);
   showMuted(muted);
-  game.muted = muted;
+  rememberMuted(muted);
 };
 const ui = createUi({
   game: () => game,
@@ -40,10 +40,10 @@ function earnAway(seconds) {
   return amount;
 }
 if (!harness) {
+  if (wasMuted()) mute();
   const saved = load();
   if (saved) {
     game = saved.game;
-    if (game.muted) mute();
     const amount = earnAway(saved.away);
     if (amount > 0 && saved.away > 60) greet(amount);
   }
@@ -119,7 +119,7 @@ if (harness) {
           tray: thing.tray.length,
           ...(thing.kind === "hand" && { taught: Boolean(thing.tape), spring: round(thing.spring), kept: round(keptShare(works, thing)) }),
         })),
-        ready: game.groups.filter((group) => group.ready).map((group) => ({ x: Math.round(group.x), y: Math.round(group.y), parts: group.things.length })),
+        ready: game.groups.filter((group) => group.ready).map((group) => ({ lampX: Math.round(group.lamp.x), lampY: Math.round(group.lamp.y), parts: group.things.length })),
         sunk: game.sunk.map(({ parts, rate }) => ({ parts, rate: round(rate) })),
         recentEvents: log.map(({ tick, type }) => `${tick} ${type}`),
       };

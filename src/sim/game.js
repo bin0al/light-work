@@ -2,10 +2,13 @@
 // A pointer is { id, x, y, down }: a finger, the mouse, or the keyboard's stand-in.
 import { RULES, SHOP_ORDER, THINGS } from "../data/things.js";
 import { aimRod, createFishing, pressRod, releaseRod, tickFishing } from "./fishing.js";
-import { addThing, createWorks, find, finishTape, grab, groups, handleOf, inReach, letGo, measure, move, POND, tickWorks } from "./works.js";
+import { addThing, createWorks, find, finishTape, grab, groups, handleOf, inReach, lampFor, letGo, measure, move, POND, tickWorks } from "./works.js";
 import { clamp, distance, random } from "./rng.js";
 
-const IDLE_END = 48; // ticks without a touch that end a lesson
+const CAT = { x: 228, y: 622 };
+const IDLE_END = 130; // ticks without a touch that end a lesson
+const IDLE_KEPT = 26; // the longest pause between touches that goes on the tape
+export const PUSH = 55; // ticks of holding the lamp to push a works under
 
 export function createGame(seed = 1) {
   return {
@@ -19,8 +22,10 @@ export function createGame(seed = 1) {
     sunk: [],
     groups: [],
     lesson: null,
+    push: null,
     pointers: {},
     surfaceRate: 0,
+    sales: [], // what was sold in each of the last ten seconds
     events: [],
     queued: [], // from taps on the HTML layer, which happen between ticks
   };
@@ -95,7 +100,7 @@ export function endLesson(game) {
   const hand = find(works, lesson.hand);
   if (lesson.open) {
     const thing = find(works, lesson.open.target);
-    if (thing) letGo(works, thing, "player");
+    if (thing) ((thing.fired = -1), letGo(works, thing, "player"), (lesson.open.worked ||= thing.fired > 0));
   }
   game.lesson = null;
   const learned = lesson.started && finishTape(works, hand, lesson.touches);
@@ -125,7 +130,11 @@ export function sink(game, group) {
   // Older works keep their shape but not their recordings, which keeps the save small.
   for (const old of game.sunk.slice(0, -6)) for (const thing of old.things) delete thing.tape;
   game.works.multiplier = multiplierOf(game);
+  // Its sales are counted from the bottom now.
+  game.sales = [];
+  game.surfaceRate = 0;
   game.groups = groups(game.works);
+  for (const other of readyGroups(game)) other.lamp = lampFor(game.works, other);
   game.events.push({ type: "sank", x: group.x, y: group.y, parts, rate, multiplier: game.works.multiplier });
 }
 
@@ -149,8 +158,12 @@ function press(game, pointer) {
   const { rod } = game.fishing;
   if (game.lesson) return pressInLesson(game, pointer);
   if (rod.state === "fight") return Object.assign(pointer, { job: "rod" }), pressRod(game, x, y);
-  const lantern = readyGroups(game).find((group) => distance(x, y, group.x, group.y) < 27);
-  if (lantern) return (pointer.job = "none"), sink(game, lantern);
+  const lamp = readyGroups(game).find((group) => distance(x, y, group.lamp.x, group.lamp.y) < 29);
+  if (lamp) {
+    Object.assign(pointer, { job: "lamp", group: lamp.key });
+    game.events.push({ type: "pushing", ...lamp.lamp });
+    return;
+  }
   const hit = thingAt(game, x, y);
   if (hit?.part === "handle") {
     const holder = hit.thing.holder;
@@ -166,6 +179,7 @@ function press(game, pointer) {
     Object.assign(pointer, { job: "drag", thing: hit.thing.id, offX: hit.thing.x - x, offY: hit.thing.y - y, startX: x, startY: y, moved: false });
     return;
   }
+  if (distance(x, y, CAT.x, CAT.y) < 24) return (pointer.job = "none"), void game.events.push({ type: "cat", ...CAT });
   if (y > 596 && rod.state === "idle") return void (pointer.job = "none");
   pointer.job = "rod";
   pressRod(game, x, y);
@@ -178,7 +192,7 @@ function pressInLesson(game, pointer) {
   const hit = thingAt(game, pointer.x, pointer.y);
   if (hit?.thing === hand) {
     if (hit.part === "handle") game.events.push({ type: "ownkey", x: hand.x, y: hand.y });
-    else if (!lesson.started) endLesson(game);
+    else endLesson(game);
     return;
   }
   if (hit?.part === "handle" && inReach(hand, hit.thing) && !lesson.open) {
@@ -188,8 +202,9 @@ function pressInLesson(game, pointer) {
     lesson.started = true;
     lesson.open = { target: thing.id, start: lesson.t, points: [], turned: 0 };
     lesson.touches.push(lesson.open);
+    lesson.open.worked = thing.fired === works.tick;
     Object.assign(pointer, { job: "work", thing: thing.id });
-  } else if (!lesson.started && distance(pointer.x, pointer.y, hand.x, hand.y) > RULES.reach) endLesson(game);
+  } else if (lesson.started ? !hit && !lesson.open : distance(pointer.x, pointer.y, hand.x, hand.y) > RULES.reach) endLesson(game);
 }
 
 function tickPointer(game, pointer) {
@@ -204,6 +219,14 @@ function tickPointer(game, pointer) {
       lesson.open.points.push([pointer.x - handle.x, pointer.y - handle.y]);
       lesson.open.turned += turned;
     }
+  } else if (pointer.job === "lamp") {
+    const group = readyGroups(game).find((one) => one.key === pointer.group);
+    if (!group) return void (pointer.job = "none");
+    game.push = { key: group.key, t: (game.push?.t || 0) + 1 };
+    if (game.push.t < PUSH) return;
+    pointer.job = "none";
+    game.push = null;
+    sink(game, group);
   } else if (pointer.job === "drag") {
     const thing = find(works, pointer.thing);
     if (!thing) return void (pointer.job = "none");
@@ -220,8 +243,12 @@ function release(game, pointer) {
   if (pointer.job === "rod") releaseRod(game);
   const thing = pointer.thing && find(works, pointer.thing);
   if (pointer.job === "work" && thing) {
+    // A gesture the phone interrupted isn't a finished one.
+    if (pointer.cancelled) thing.pull = 0;
+    thing.fired = -1;
     letGo(works, thing, "player");
     if (lesson?.open?.target === thing.id) {
+      lesson.open.worked ||= thing.fired > 0;
       lesson.open = null;
       lesson.idle = 0;
     }
@@ -248,6 +275,7 @@ export function tickGame(game, pointers = []) {
     now.x = next.x;
     now.y = next.y;
     now.down = next.down;
+    now.cancelled = next.cancelled;
     if (next.down && !was) press(game, now);
     if (now.down) tickPointer(game, now);
     else if (was) {
@@ -258,9 +286,15 @@ export function tickGame(game, pointers = []) {
   }
   const { lesson } = game;
   if (lesson?.started) {
-    lesson.t++;
+    // The tape waits while the player works out what to show next.
+    if (lesson.open || lesson.idle < IDLE_KEPT) lesson.t++;
     if (!lesson.open) lesson.idle++;
     if (lesson.t >= RULES.tape || (!lesson.open && lesson.idle > IDLE_END)) endLesson(game);
+  }
+  // Let go early and it bobs back up.
+  if (game.push && !Object.values(game.pointers).some((pointer) => pointer.job === "lamp")) {
+    game.push.t -= 4;
+    if (game.push.t <= 0) game.push = null;
   }
   tickFishing(game);
   tickWorks(game.works);
@@ -269,7 +303,13 @@ export function tickGame(game, pointers = []) {
   game.works.sold = 0;
   game.money += sold;
   game.earned.hands += sold;
-  game.surfaceRate += (sold * 60 - game.surfaceRate) / 480;
+  if (game.tick % 60 === 0) {
+    game.sales.unshift(0);
+    game.sales.length = Math.min(game.sales.length, 11);
+    const full = game.sales.slice(1);
+    game.surfaceRate = full.length ? full.reduce((sum, one) => sum + one, 0) / full.length : 0;
+  }
+  game.sales[0] = (game.sales[0] || 0) + sold;
   const below = sunkRate(game) / 60;
   game.money += below;
   game.earned.sunk += below;
@@ -277,12 +317,12 @@ export function tickGame(game, pointers = []) {
   if (game.tick % 10 === 0) {
     const before = readyGroups(game).length;
     game.groups = groups(game.works);
-    if (readyGroups(game).length > before) game.events.push({ type: "ready", ...pickPoint(readyGroups(game)) });
+    for (const group of readyGroups(game)) group.lamp = lampFor(game.works, group);
+    if (readyGroups(game).length > before) game.events.push({ type: "ready", ...readyGroups(game).at(-1).lamp });
   }
   game.events.push(...game.works.events);
   game.works.events.length = 0;
 }
-const pickPoint = (list) => ({ x: list[list.length - 1].x, y: list[list.length - 1].y });
 
 // Keyboard players move things a step at a time.
 export function nudge(game, id, dx, dy) {

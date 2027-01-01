@@ -5,7 +5,7 @@ import { pack, unpack } from "../src/save.js";
 import { checkpoint } from "../src/sim/checkpoints.js";
 import { priceOf } from "../src/sim/fishing.js";
 import { buy, createGame, multiplierOf, priceFor, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
-import { find, handleOf, isTended, keptShare, tapeAt } from "../src/sim/works.js";
+import { find, groups, handleOf, isTended, keptShare, tapeAt } from "../src/sim/works.js";
 
 const run = (game, ticks, pointer) => {
   for (let i = 0; i < ticks; i++) {
@@ -57,7 +57,7 @@ test("a spare hand replays the stroke it was shown, wobble and all", () => {
     return point;
   });
   lift(game, handle.x, handle.y);
-  run(game, 60);
+  run(game, 140);
   assert.equal(game.lesson, null, "the lesson ends by itself");
   const [touch] = hand.tape.touches;
   for (let i = 0; i < 90; i++) for (const axis of [0, 1]) assert.ok(Math.abs(touch.points[i][axis] - shownPoints[i][axis]) < 0.06);
@@ -215,4 +215,71 @@ test("a cast begun while the last fish is still in the air isn't lost", () => {
   lift(game, 150, 250);
   for (let i = 0; i < 90 && rod.state !== "wait"; i++) tickGame(game);
   assert.ok(Math.hypot(rod.x - 150, rod.y - 250) < 20);
+});
+
+test("a works only sinks when the lamp is held, and the lamp never covers a handle", () => {
+  const game = checkpoint("ready", 1);
+  const [group] = readyGroups(game);
+  for (const thing of game.works.things) {
+    const handle = handleOf(thing);
+    assert.ok(Math.hypot(handle.x - group.lamp.x, handle.y - group.lamp.y) > handle.r + 27, thing.kind);
+  }
+  run(game, 30, () => group.lamp);
+  lift(game, group.lamp.x, group.lamp.y);
+  run(game, 60);
+  assert.equal(game.sunk.length, 0, "a short press changes nothing");
+  assert.equal(game.push, null);
+  run(game, 80, () => group.lamp);
+  assert.equal(game.sunk.length, 1);
+});
+
+// Opens a lesson on a hand, plays the steps, and waits for it to end.
+function lesson(game, hand, steps) {
+  run(game, 3, () => ({ x: hand.x - 21, y: hand.y }));
+  lift(game, hand.x - 21, hand.y);
+  for (const [ticks, path, pause = 8] of steps) {
+    run(game, ticks, path);
+    lift(game, path(ticks - 1).x, path(ticks - 1).y);
+    run(game, pause);
+  }
+  while (game.lesson) tickGame(game);
+}
+const tug = (thing, far) => (i) => ({ x: handleOf(thing).x, y: handleOf(thing).y + Math.min(far, i * 4) });
+
+test("a cord that was only tapped still needs the player", () => {
+  const game = checkpoint("ready", 1);
+  const [horn] = of(game, "horn");
+  const [stamp] = of(game, "stamp");
+  const [a, b] = of(game, "hand");
+  const press = [8, () => handleOf(stamp)];
+  lesson(game, b, [press, [8, tug(horn, 0)], [60, circle(a, 12, 30)]]);
+  run(game, 20);
+  assert.equal(isTended(game.works, horn), false);
+  assert.equal(readyGroups(game).length, 0);
+  lesson(game, b, [press, [20, tug(horn, 57)], [60, circle(a, 12, 30)]]);
+  run(game, 20);
+  assert.equal(isTended(game.works, horn), true);
+  assert.equal(readyGroups(game).length, 1);
+});
+test("a works without a mill earns nothing, so it isn't finished", () => {
+  const game = checkpoint("ready", 1);
+  game.works.things = game.works.things.filter((thing) => thing.kind !== "mill");
+  assert.ok(groups(game.works).every((group) => !group.ready));
+});
+test("thinking between two touches doesn't end a lesson or fill the tape", () => {
+  const game = checkpoint("hands", 1);
+  const [mill] = of(game, "mill");
+  const [stamp] = of(game, "stamp");
+  const [hand] = of(game, "hand");
+  lesson(game, hand, [[60, circle(mill), 110], [8, () => handleOf(stamp)]]);
+  assert.equal(hand.tape.touches.length, 2);
+  assert.ok(hand.tape.length < 150);
+});
+test("an interrupted pull sells nothing", () => {
+  const game = checkpoint("chores", 1);
+  const [horn] = of(game, "horn");
+  horn.tray = [1, 1, 1];
+  run(game, 25, tug(horn, 57));
+  tickGame(game, [{ id: 1, x: horn.x, y: horn.y + 80, down: false, cancelled: true }]);
+  assert.equal(horn.tray.length, 3);
 });

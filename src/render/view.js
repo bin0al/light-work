@@ -3,7 +3,7 @@ import { FISH } from "../data/fish.js";
 import { RULES, THINGS } from "../data/things.js";
 import { money } from "../format.js";
 import { HOME, lengthOf, tipOf } from "../sim/fishing.js";
-import { readyGroups } from "../sim/game.js";
+import { PUSH, readyGroups } from "../sim/game.js";
 import { find, handleOf, inReach, isTended, nextFor } from "../sim/works.js";
 import { box, circle, COLORS, ellipse, glow, INK, line, mix, poly, shape, shine, text } from "./ink.js";
 import { fishFromAbove, fishFromSide } from "./fish.js";
@@ -15,7 +15,7 @@ const TAU = Math.PI * 2;
 const wobble = (i) => Math.sin(i * 12.9898) * 43758.5453 % 1;
 
 export function createView(canvas) {
-  return { canvas, c: canvas.getContext("2d"), scale: 1, x: 0, y: 0, tick: 0, rings: [], drops: [], pops: [], card: null, shake: 0, flash: 0, backdrop: null, catLook: 0, line: [], cursor: null };
+  return { canvas, c: canvas.getContext("2d"), scale: 1, x: 0, y: 0, tick: 0, rings: [], drops: [], pops: [], card: null, shake: 0, flash: 0, backdrop: null, catLook: 0, busy: 0, purr: 0, line: [], cursor: null };
 }
 
 export function resize(view) {
@@ -171,7 +171,8 @@ function paintSunk(c, view, game) {
     c.save();
     c.translate(sx, sy);
     c.scale(size, size);
-    c.globalAlpha = Math.max(0.24, 1 - ease * 0.4 - age * 0.06);
+    // Dimmer while there's work floating above, so handles stay easy to read.
+    c.globalAlpha = Math.max(0.24, 1 - ease * 0.4 - age * 0.06) * (1 - 0.35 * view.busy);
     glow(c, 0, 0, 120, "#3f8f7c", 0.34 * ease);
     if (age < 14) {
       if (!pictures.has(works)) pictures.set(works, sunkenPicture(works));
@@ -216,7 +217,7 @@ function paintAngler(c, view, game) {
   const busy = rod.state === "fight";
   const lean = rod.lean * 7;
   // The cat watches the float, and sits up for a fish.
-  const perk = rod.state === "bite" || busy || rod.state === "land" ? 1 : 0;
+  const perk = view.purr > 0 || rod.state === "bite" || busy || rod.state === "land" ? 1 : 0;
   view.catLook += ((rod.state === "idle" ? Math.sin(t * 0.004) * 0.3 - 1.4 : Math.atan2(rod.y - 622, rod.x - 226)) - view.catLook) * 0.06;
   c.save();
   c.translate(228, 628);
@@ -378,6 +379,7 @@ function paintLesson(c, view, game) {
   line(c, COLORS.cream, 7, (c) => c.arc(hand.x, hand.y, RULES.reach, 0, 7));
   c.globalAlpha = 1;
   const left = 1 - lesson.t / RULES.tape;
+  if (lesson.idle > 30 && !lesson.open) c.globalAlpha = 0.55 + 0.45 * Math.sin(view.tick * 0.2);
   line(c, COLORS.cream, 7, (c) => c.arc(hand.x, hand.y, RULES.reach, -Math.PI / 2, -Math.PI / 2 + TAU * left));
   for (const thing of works.things) {
     if (!inReach(hand, thing)) continue;
@@ -388,14 +390,26 @@ function paintLesson(c, view, game) {
   c.restore();
 }
 
+// How far under the player has pushed a thing's works, from 0 to 1.
+const pushOf = (game, thing) => (game.push?.key.split(",").includes(String(thing.id)) ? Math.min(1, game.push.t / PUSH) : 0);
 function paintLanterns(c, view, game) {
   for (const group of readyGroups(game)) {
     const beat = Math.sin(view.tick * 0.07);
     for (const thing of group.things) glow(c, thing.x, thing.y, 70, COLORS.lamp, 0.2 + beat * 0.04);
-    const y = group.y + beat * 2;
-    glow(c, group.x, y, 64, COLORS.lamp, 0.55);
-    shape(c, COLORS.lamp, circle(group.x, y, 24), 3);
-    line(c, INK, 4, (c) => (c.moveTo(group.x, y - 11), c.lineTo(group.x, y + 9), c.moveTo(group.x - 8, y + 2), c.lineTo(group.x, y + 10), c.lineTo(group.x + 8, y + 2)));
+    const share = pushOf(game, group.things[0]);
+    const { x } = group.lamp;
+    const y = group.lamp.y + beat * 2 * (1 - share);
+    glow(c, x, y, 64 + share * 60, COLORS.lamp, 0.55 + share * 0.3);
+    c.save();
+    c.translate(x, y);
+    c.scale(1 - share * 0.16, 1 - share * 0.16);
+    shape(c, COLORS.lamp, circle(0, 0, 24), 3);
+    line(c, INK, 4, (c) => (c.moveTo(0, -11), c.lineTo(0, 9), c.moveTo(-8, 2), c.lineTo(0, 10), c.lineTo(8, 2)));
+    c.restore();
+    if (share > 0) {
+      line(c, INK, 9, (c) => c.arc(x, y, 34, 0, TAU));
+      line(c, COLORS.lamp, 5, (c) => c.arc(x, y, 34, -Math.PI / 2, -Math.PI / 2 + TAU * share));
+    }
   }
 }
 
@@ -451,11 +465,24 @@ function splash(view, x, y, amount, lift = 1) {
     view.drops.push({ x, y, z: 2, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed * 0.7, vz: 1.6 + Math.random() * 2.6 * lift, size: 1.3 + Math.random() * 2.3 });
   }
 }
-function pop(view, words, x, y, size = 15, color = COLORS.cream) {
+function pop(view, words, x, y, size = 15, color = COLORS.cream, long = size > 40 ? 150 : 62) {
   const near = view.pops.find((one) => one.age < 10 && Math.hypot(one.x - x, one.y - y) < 26);
   if (near) y = near.y - 15;
-  view.pops.push({ words, x: Math.max(40, Math.min(360, x)), y, size, color, age: 0 });
+  view.pops.push({ words, x: Math.max(40, Math.min(360, x)), y, size, color, long, age: 0 });
   if (view.pops.length > 40) view.pops.shift();
+}
+
+// Sales made together in one place add up to one label.
+function sale(view, amount, x, y, size) {
+  const near = view.pops.find((one) => one.amount && one.age < 14 && Math.hypot(one.x - x, one.y - y) < 30);
+  if (near) {
+    near.amount += amount;
+    near.words = `+${money(near.amount)}`;
+    near.size = Math.min(24, Math.max(near.size + 0.6, size));
+    return;
+  }
+  pop(view, `+${money(amount)}`, x, y, size);
+  view.pops.at(-1).amount = amount;
 }
 
 export function feed(view, game) {
@@ -473,9 +500,10 @@ export function feed(view, game) {
     else if (type === "splash" || type === "lifted") ((view.shake = type === "lifted" ? 5 : 3), splash(view, x, y, 12 + event.cm * 0.25, 1.5), ring(view, x, y, 76, 1), ring(view, x, y, 104, 0.6, 8));
     else if (type === "snapped") ((view.shake = 8), splash(view, x, y, 12, 1.3), pop(view, "slipped off", x, y - 18, 15));
     else if (type === "missed") pop(view, "gone", x, y - 18, 14);
-    else if (type === "startled") ring(view, x, y, 26, 0.5);
+    else if (type === "startled") (ring(view, x, y, 26, 0.5), pop(view, "too soon", x, y - 22, 14));
     else if (type === "caught") view.card = { ...event, age: 0, until: event.first ? 190 : 120, badge: event.first ? "first one" : event.record ? "biggest" : "", width: Math.min(172, 84 + event.cm * 1.25) };
-    else if (type === "sold") pop(view, `+${money(event.amount)}`, x, y, Math.min(24, 13 + event.count * 1.1));
+    else if (type === "cat") ((view.purr = 70), pop(view, ["mrrp", "prrr", "mrow?"][view.tick % 3], x + 30, y - 14, 15));
+    else if (type === "sold") sale(view, event.amount, x, y, Math.min(24, 13 + event.count * 1.1));
     else if (type === "stamped") ((view.shake = Math.max(view.shake, event.who === "player" ? 2.5 : 0)), ring(view, x, y, 66, 0.5));
     else if (type === "tooted") ring(view, x, y, event.count ? 92 : 60, 0.7);
     else if (type === "ownkey") pop(view, "can't reach its own key", x, y - 42, 13);
@@ -487,6 +515,7 @@ export function feed(view, game) {
       for (let i = 0; i < 5; i++) ring(view, x, y, 90 + i * 50, 1 - i * 0.14, i * 10);
       for (let i = 0; i < 46; i++) view.drops.push({ bubble: true, x: x + (Math.random() - 0.5) * 150, y: y + (Math.random() - 0.5) * 120, wait: Math.random() * 150, size: 2 + Math.random() * 5, life: 60 });
       pop(view, `×${event.parts}`, x, y, 46, COLORS.lamp);
+      pop(view, `still earning ${money(event.rate)} a second`, 200, y + 74, 16, COLORS.lamp, 210);
     }
   }
 }
@@ -495,6 +524,8 @@ export function tickView(view, game) {
   view.tick++;
   const { rod } = game.fishing;
   view.shake *= 0.82;
+  view.busy += ((game.works.things.length ? 1 : 0) - view.busy) * 0.03;
+  if (view.purr > 0) view.purr--;
   if (view.flash > 0) view.flash--;
   for (const one of view.rings) one.age++;
   view.rings = view.rings.filter((one) => one.age < 60);
@@ -511,7 +542,7 @@ export function tickView(view, game) {
   }
   view.drops = view.drops.filter((drop) => (drop.bubble ? drop.life > 0 : drop.z > 0));
   for (const one of view.pops) one.age++;
-  view.pops = view.pops.filter((one) => one.age < (one.size > 40 ? 150 : 62));
+  view.pops = view.pops.filter((one) => one.age < one.long);
   if (view.card) {
     view.card.age++;
     if (rod.state === "wait" && view.card.until - view.card.age > 18) view.card.until = view.card.age + 18;
@@ -555,7 +586,16 @@ export function draw(view, game) {
   paintFlow(c, view, game);
   for (const good of works.goods) if (!good.wait) minnow(c, good.x, good.y, (good.angle || 0) + Math.sin(t * 0.5 + good.y) * 0.16, good.stamped);
   const tended = new Map(works.things.map((thing) => [thing.id, isTended(works, thing)]));
-  for (const thing of [...works.things].sort((a, b) => a.y - b.y)) drawThing(c, thing, tended.get(thing.id), t);
+  for (const thing of [...works.things].sort((a, b) => a.y - b.y)) {
+    const share = pushOf(game, thing);
+    c.save();
+    c.globalAlpha = 1 - share * 0.45;
+    c.translate(thing.x, thing.y + share * 7);
+    c.scale(1 - share * 0.09, 1 - share * 0.09);
+    c.translate(-thing.x, -thing.y);
+    drawThing(c, thing, tended.get(thing.id), t);
+    c.restore();
+  }
   const caught = fishing.fish.find((fish) => fish.mode === "fight");
   if (caught) {
     const up = caught.air > 0 ? Math.sin((caught.air / 34) * Math.PI) : 0;
@@ -604,8 +644,7 @@ export function draw(view, game) {
   }
   paintFocus(c, view);
   for (const one of view.pops) {
-    const long = one.size > 40 ? 150 : 62;
-    const u = one.age / long;
+    const u = one.age / one.long;
     c.globalAlpha = Math.min(1, (1 - u) * 2.4);
     const size = one.size * (one.age < 8 ? 0.6 + one.age * 0.06 : 1.02);
     text(c, one.words, one.x, one.y - 34 * (1 - (1 - u) ** 2), size, one.color);

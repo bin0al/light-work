@@ -13,8 +13,8 @@ const put = (game, kind, x, y) => {
 
 // A neat stroke, the kind a practiced player would make.
 export function stroke(type, turns = 1) {
-  if (type === "press") return { points: Array(8).fill([0, 0]), turned: 0 };
-  if (type === "pull") return { points: Array.from({ length: 20 }, (_, i) => [0, Math.min(56, i * 3.6)]), turned: 0 };
+  if (type === "press") return { points: Array(8).fill([0, 0]), turned: 0, worked: true };
+  if (type === "pull") return { points: Array.from({ length: 20 }, (_, i) => [0, Math.min(56, i * 3.6)]), turned: 0, worked: true };
   const radius = type === "key" ? 13 : 20;
   const ticks = Math.round(turns * 32);
   const points = Array.from({ length: ticks + 1 }, (_, i) => [Math.cos((i / 32) * Math.PI * 2) * radius, Math.sin((i / 32) * Math.PI * 2) * radius]);

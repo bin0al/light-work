@@ -77,7 +77,6 @@ export function tipOf(rod) {
 export function pressRod(game, x, y) {
   const { rod } = game.fishing;
   rod.pressing = true;
-  rod.pressFor = 0;
   if (rod.state === "idle") {
     rod.state = "aim";
     rod.t = 0;
@@ -278,7 +277,6 @@ export function tickFishing(game) {
   const { rod } = fishing;
   if (rod.freeze > 0) return void rod.freeze--;
   rod.t++;
-  if (rod.pressing) rod.pressFor++;
   if (rod.hop > 0) rod.hop--;
   if (rod.state !== "fight") rod.lean *= 0.9;
   while (fishing.fish.length < COUNT) spawn(game, game.tick < 2);
@@ -290,15 +288,6 @@ export function tickFishing(game) {
       rod.fish = null;
       rod.call += 0.8;
       if (rod.t % 12 === 0) invite(game);
-    }
-    // Keep holding to bring the float home.
-    if (rod.state === "wait" && rod.pressing && rod.pressFor > 22) {
-      const angle = Math.atan2(HOME.y - rod.y, HOME.x - rod.x);
-      rod.x += Math.cos(angle) * 3.4;
-      rod.y += Math.sin(angle) * 3.4;
-      if (rod.pressFor % 8 === 0) game.events.push({ type: "retrieve", x: rod.x, y: rod.y });
-      if (one) [one.mode, rod.fish] = ["roam", null];
-      if (distance(rod.x, rod.y, HOME.x, HOME.y) < 34) Object.assign(rod, { state: "idle", t: 0, pressing: false });
     }
   }
 

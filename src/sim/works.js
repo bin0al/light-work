@@ -74,13 +74,15 @@ export function letGo(works, thing, who) {
   thing.holder = null;
   thing.press = 0;
   if (handleOf(thing).type === "pull") {
-    if (thing.pull >= PULL_FULL) fire(works, thing, who);
+    // A little slack, because recordings are rounded.
+    if (thing.pull >= PULL_FULL - 0.5) fire(works, thing, who);
     thing.pull = 0;
   }
 }
 
 function fire(works, thing, who) {
   const { kind } = thing;
+  thing.fired = works.tick;
   const at = { id: thing.id, x: thing.x, y: thing.y, who };
   thing.rest = 0;
   if (kind === "hand") {
@@ -175,6 +177,8 @@ export function finishTape(works, hand, touches) {
     length: end - start + Math.round(clamp(gap / 7, 10, 36)),
     touches: real.map((touch) => ({ target: touch.target, start: touch.start - start, points: touch.points.map(([x, y]) => [round(x), round(y)]) })),
     turns,
+    // Handles that really did their job during the lesson. A tap on a cord isn't a pull.
+    worked: Object.fromEntries(real.filter((touch) => touch.worked).map((touch) => [touch.target, true])),
   };
   for (const touch of real) {
     const thing = find(works, touch.target);
@@ -259,7 +263,8 @@ export function isTended(works, thing) {
   if (thing.kind === "hand") return keptShare(works, thing) >= 1;
   const owner = thing.owner && find(works, thing.owner);
   if (!owner?.tape || !inReach(owner, thing)) return false;
-  return thing.kind !== "mill" || Math.abs(owner.tape.turns[thing.id] || 0) > 0.2;
+  if (thing.kind !== "mill") return Boolean(owner.tape.worked[thing.id]);
+  return Math.abs(owner.tape.turns[thing.id] || 0) > 0.2;
 }
 
 // Groups things joined by a hand or by goods. A group is ready when nothing in it needs the player.
@@ -281,10 +286,28 @@ export function groups(works) {
   }
   return [...found.values()].map((things) => ({
     things,
+    key: things.map((thing) => thing.id).sort((a, b) => a - b).join(),
     x: things.reduce((sum, thing) => sum + thing.x, 0) / things.length,
     y: things.reduce((sum, thing) => sum + thing.y, 0) / things.length,
-    ready: things.some((thing) => thing.kind !== "hand") && things.some((thing) => thing.kind === "hand") && things.every((thing) => isTended(works, thing)),
+    // Without a mill there's nothing to certify or sell, however well it's all looked after.
+    ready: things.some((thing) => thing.kind === "mill") && things.some((thing) => thing.kind === "hand") && things.every((thing) => isTended(works, thing)),
   }));
+}
+
+// Where a finished group's lamp floats: as near its middle as it can be without covering a handle.
+export function lampFor(works, group) {
+  let best = null;
+  for (let y = POND.top - 10; y <= POND.bottom + 30; y += 8) {
+    for (let x = POND.left - 10; x <= POND.right + 10; x += 8) {
+      const clear = works.things.every((thing) => {
+        const handle = handleOf(thing);
+        return distance(x, y, handle.x, handle.y) > handle.r + 32 && (thing.kind !== "hand" || distance(x, y, thing.x - 20, thing.y) > 46);
+      });
+      const gap = distance(x, y, group.x, group.y);
+      if (clear && (!best || gap < best.gap)) best = { x, y, gap };
+    }
+  }
+  return best || { x: group.x, y: group.y };
 }
 
 // Runs a finished group by itself to learn what it earns a second.

@@ -41,7 +41,7 @@ function purchase(ui) {
   if (!ui.chosen || !buy(game, ui.chosen)) return;
   ui.drawn = "";
   // Step aside so the new thing can be seen arriving.
-  if (!shopList(game).some((entry) => entry.afford)) toggle(ui, null);
+  toggle(ui, null);
 }
 
 // Returns true if the key was for a panel.
@@ -72,7 +72,7 @@ const price = (amount) => money(amount);
 function drawShop(ui, game) {
   const list = shopList(game);
   if (!list.length) return;
-  ui.chosen ||= (list.findLast((entry) => entry.afford) || list[list.length - 1]).kind;
+  ui.chosen ||= (list.find((entry) => entry.afford && !game.bought[entry.kind]) || list.findLast((entry) => entry.afford) || list.toSorted((a, b) => a.price - b.price)[0]).kind;
   const look = JSON.stringify([list, ui.chosen, hasRoom(game)]);
   if (look === ui.drawn) return;
   ui.drawn = look;
@@ -134,7 +134,7 @@ function hintFor(ui, game, keyboard) {
   const { rod, total } = fishing;
   const tips = (game.tips ||= {});
   const has = (kind) => works.things.find((thing) => thing.kind === kind);
-  if (lesson) return lesson.started ? "It's watching." : keyboard ? "Show it: Tab to a handle, hold Space." : "Show it. Work any handle in the light.";
+  if (lesson) return lesson.started ? (lesson.idle > 30 ? "Anything else?" : "It's watching.") : keyboard ? "Show it: Tab to a handle, hold Space." : "Show it. Work any handle in the light.";
   if (rod.state === "fight") {
     if (rod.tension > 0.86 && total < 12) return "Let go! Let it run.";
     if (total < 1) return keyboard ? "Hold Space to reel." : "Hold to reel it in.";
@@ -151,8 +151,9 @@ function hintFor(ui, game, keyboard) {
   const hands = works.things.filter((thing) => thing.kind === "hand");
   if (hands.length && !tips.learned) return keyboard ? "Tab to the glove and press Space." : "Tap the glove. It wants to be shown something.";
   if (!tips.wound && hands.some((hand) => hand.tape && hand.spring <= 0)) return "It ran down. Turn the key on its back.";
-  if (!game.sunk.length && readyGroups(game).length) return "Nothing here needs you. Let it go.";
-  if (!game.sunk.length && (tips.wound || 0) > 40 && hands.length > 1) return "A hand can be shown a key, too.";
+  if (!game.sunk.length && readyGroups(game).length) return "Nothing here needs you. Hold the lamp to sink it. It will keep earning.";
+  if (game.sunk.length === 1 && game.sunk[0].t < 900) return `Still earning down there. What you float next earns ×${works.multiplier}, and costs more.`;
+  if (!game.sunk.length && (tips.wound || 0) > 40 && hands.length > 1 && !hands.some((hand) => hands.some((other) => hand.tape?.turns[other.id]))) return "A hand can be shown a key, too.";
   return "";
 }
 
@@ -169,15 +170,19 @@ const set = (ui, id, value) => {
   ui.shown[id] = value;
   $(id).textContent = value;
 };
+const big = (n) => (n < 1e6 ? n.toLocaleString("en-US") : money(n).slice(1));
 export function drawUi(ui, game, keyboard) {
+  const { works } = game;
   set(ui, "money", money(Math.floor(game.money * 100 + 1e-6) / 100));
   const sunk = sunkRate(game);
   const rate = sunk + (game.surfaceRate > 0.02 ? game.surfaceRate : 0);
   set(ui, "rate", rate > 0.05 ? `${money(rate)} a second` : "");
+  set(ui, "times", works.multiplier > 1 ? `new minnows worth ×${big(works.multiplier)}` : "");
   set(ui, "hint", ui.panel ? "" : hintFor(ui, game, keyboard));
   $("hint").classList.toggle("urgent", ui.shown.hint.startsWith("Now!") || ui.shown.hint.startsWith("Let go!"));
   const list = shopList(game);
   $("box").hidden = !list.length;
+  $("box").classList.toggle("rich", hasRoom(game) && list.some((entry) => entry.afford));
   $("box").classList.toggle("call", !ui.panel && list.some((entry) => entry.afford && !game.bought[entry.kind]));
   if (ui.panel === "shop") drawShop(ui, game);
 }
