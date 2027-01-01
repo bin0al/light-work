@@ -45,11 +45,13 @@ export function createGame(seed = 1) {
 // ---- Money ------------------------------------------------------------------
 
 export const sunkRate = (game) => game.sunk.reduce((sum, works) => sum + works.rate, 0);
-export const multiplierOf = (game) => game.sunk.reduce((product, works) => product * works.parts, 1);
+export const multiplierOf = (game) => Math.min(RULES.most, game.sunk.reduce((product, works) => product * works.parts, 1));
 
+// How many times dearer everything got when this works sank.
+const stepOf = ({ again, parts }, i) => (again ? Math.min(RULES.priceStep(i + 1), Math.max(RULES.priceStep(0), parts * RULES.repeat)) : RULES.priceStep(i + 1));
 export function priceFor(game, kind, already = game.works.things.filter((thing) => thing.kind === kind).length) {
   const { price, growth } = THINGS[kind];
-  return Math.ceil(price * growth ** already * game.sunk.reduce((total, _, i) => total * RULES.priceStep(i + 1), 1));
+  return Math.ceil(price * growth ** already * Math.min(RULES.most, game.sunk.reduce((total, works, i) => total * stepOf(works, i), 1)));
 }
 // The tackle box shows what was bought before, and the next thing once it's nearly affordable.
 export function shopList(game) {
@@ -184,6 +186,7 @@ export function sink(game, group, by = "player") {
     x: group.x,
     y: group.y,
     t: 0,
+    ...(group.things.every((thing) => thing.set) && { again: true }),
     links: paths,
     things: group.things.map(({ id, kind, x, y, tape, aim }) => ({ id, kind, x: x - group.x, y: y - group.y, ...(tape && { tape }), ...(aim && { aim }) })),
   });
@@ -501,7 +504,7 @@ export function tickGame(game, pointers = []) {
   }
   game.sales[0] = (game.sales[0] || 0) + sold;
   const below = sunkRate(game) / 60;
-  game.money += below;
+  game.money = Math.min(RULES.most * 1e50, game.money + below);
   game.earned.sunk += below;
   for (const works of game.sunk) works.t++;
   if (game.tick % 10 === 0) {

@@ -19,6 +19,10 @@ export const RULES = {
   // The nth works to sink makes the tackle box this many times dearer. Works have
   // to keep getting bigger to stay ahead of it.
   priceStep: (n) => 5.5 + 0.5 * n,
+  // A works that was bought or copied whole has been built before. It makes things dearer by
+  // at most this much for each of its parts, so hands repeating a big one never grind to a halt.
+  repeat: 0.95,
+  most: 1e250, // numbers stop here, well short of where a computer loses count
 };
 
 // value: what one action adds. tray: how many minnows wait there.

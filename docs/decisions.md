@@ -2,6 +2,11 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2027-01-01: Repeating a big works raises prices by a little less than it earns
+Why: left alone, a pond of hands slowed down with every sinking and sat half empty, saving up. Now a works that was bought or copied whole makes things dearer by at most 0.95 for each of its parts, so the hands slowly speed up. Six parts or more; repeating a smaller one still falls behind, so composing a bigger one is still worth it.
+Rejected: 0.8 and 0.9, which sank 57 to 66 works in 90 minutes. That's the runaway the rising price step was made to stop.
+To undo: `repeat` in `src/data/things.js`.
+
 ## 2027-01-01: Everything automated repeats the last works that sank
 Why: the floating tackle box needs to know what to buy and where, and the night school needs to know what to teach. One pattern, made by the player and already finished once, answers both with no menu and nothing to set. Sinking something better changes what comes next.
 Rejected: a list to edit in the box, which is a menu chore; buying one kind over and over, which needs a box for every kind.
