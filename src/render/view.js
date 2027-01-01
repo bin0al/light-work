@@ -526,6 +526,9 @@ function paintLanterns(c, view, game) {
     const wanted = group.kept || !lampHand(game, group);
     shape(c, wanted ? COLORS.brass : COLORS.tin, circle(0, 0, 27), 3);
     shape(c, COLORS.lamp, circle(0, 0, 20), 2.4);
+    // The rim lights up as the hand's patience runs out.
+    const waited = wanted ? 0 : Math.min(1, (game.tick - group.since) / RULES.savor);
+    if (waited) line(c, COLORS.lamp, 4.5, (c) => c.arc(0, 0, 23.5, -Math.PI / 2, -Math.PI / 2 + TAU * waited));
     if (group.kept) line(c, INK, 5, (c) => (c.moveTo(-5, -7), c.lineTo(-5, 7), c.moveTo(5, -7), c.lineTo(5, 7)));
     else line(c, INK, 4, (c) => (c.moveTo(0, -10), c.lineTo(0, 8), c.moveTo(-7, 2), c.lineTo(0, 9), c.lineTo(7, 2)));
     c.restore();

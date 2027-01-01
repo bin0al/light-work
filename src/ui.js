@@ -164,9 +164,9 @@ function hintFor(ui, game, keyboard, finger) {
   const hands = works.things.filter((thing) => thing.kind === "hand");
   if (!hasRoom(game) && !readyGroups(game).length && (!has("mill") || hands.length < 2)) return keyboard ? "The pond is full. Delete puts something back." : "The pond is full. Drag something onto the tackle box to put it back.";
   if (hands.length && !tips.learned) return keyboard ? "Tab to the glove and press Space." : "Tap the glove. It wants to be shown something.";
-  if (has("box") && !tips.pulled) return keyboard ? "Hold Space on the drawer, arrows aim, let go." : "Pull the drawer out and let go over open water.";
-  if (has("school") && !tips.rung && hands.some((hand) => !hand.tape)) return keyboard ? "Hold Space on the bell. Blank hands are listening." : "Swing the bell. Blank hands are listening.";
-  if (has("ditto") && !tips.dittoed) return keyboard ? "Hold Space on the pen, arrows aim, let go over a works." : "Drag the pen onto a works and let go.";
+  if (has("box") && !has("box").owner && !tips.pulled) return keyboard ? "Hold Space on the drawer, arrows aim, let go." : "Pull the drawer out and let go over open water.";
+  if (has("school") && !has("school").owner && !tips.rung && hands.some((hand) => !hand.tape)) return keyboard ? "Hold Space on the bell. Blank hands are listening." : "Swing the bell. Blank hands are listening.";
+  if (has("ditto") && !has("ditto").owner && !tips.dittoed) return keyboard ? "Hold Space on the pen, arrows aim, let go over a works." : "Drag the pen onto a works and let go.";
   const keeper = hands.find((hand) => hand.tape?.up && hand.tape.touches.some((touch) => touch.target === "lamp"));
   if (keeper && tips.lamp && !tips.kept && game.push?.by) return "To keep one up, tap its lamp.";
   if (!tips.lamp && game.sunk.length && readyGroups(game).some(({ lamp }) => hands.some((hand) => !hand.tape && Math.hypot(hand.x - lamp.x, hand.y - lamp.y) <= RULES.lampReach))) return "A lamp has a brass rim. A hand can hold it, too.";

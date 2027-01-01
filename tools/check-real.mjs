@@ -67,7 +67,7 @@ async function speed(name) {
 }
 // "node tools/check-real.mjs speed" skips the play checks.
 if (process.argv[2] !== "speed") console.log((await Promise.all([touch(), keys()])).join("\n"));
-for (const name of ["start", "crowd", "deep", "heap"]) console.log(await speed(name));
+for (const name of ["start", "crowd", "deep", "heap", "yard"]) console.log(await speed(name));
 console.log(errors.length ? errors.join("\n") : "no errors");
 await browser.close();
 web.kill();
