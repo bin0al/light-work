@@ -470,7 +470,8 @@ function paintCarried(c, view, game, tended) {
     const handle = handleOf(tool);
     const mine = tool.holder === "player";
     if (mine) {
-      if (!view.plan || view.tick % 4 === 0) view.plan = preview(game, tool) || {};
+      // Worked out afresh every few ticks, however many of them go by between two pictures.
+      if (!view.plan || view.tick - view.planned >= 4) ((view.plan = preview(game, tool) || {}), (view.planned = view.tick));
       const { from, parts, next, price, why } = view.plan;
       for (const { id } of from || []) {
         const thing = find(game.works, id);
@@ -833,7 +834,13 @@ export function draw(view, game) {
   paintFocus(c, view);
   if (view.label) text(c, view.label.words, view.label.x, view.label.y, 17);
   // What a tool has to say isn't hidden by whatever floats beside it.
-  for (const { words, x, y } of view.notes.splice(0)) text(c, words, x, y, 12, COLORS.cream);
+  const written = [];
+  for (const note of view.notes.splice(0).sort((a, b) => a.y - b.y)) {
+    // Two that would run into each other go one under the other.
+    for (const one of written) if (Math.abs(one.x - note.x) < (one.words.length + note.words.length) * 3.6 && note.y - one.y < 14) note.y = one.y + 14;
+    written.push(note);
+    text(c, note.words, note.x, note.y, 12, COLORS.cream);
+  }
   for (const one of view.pops) {
     const u = one.age / one.long;
     c.globalAlpha = Math.min(1, (1 - u) * 2.4);

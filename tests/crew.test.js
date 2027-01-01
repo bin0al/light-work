@@ -477,3 +477,24 @@ test("letting the pen go over bare water copies nothing, even after it has copie
   assert.equal(game.works.things.length, count);
   assert.equal(ditto.note, "nothing there to copy");
 });
+
+test("tapping the middle of a blank hand's glove teaches that hand, even where it lies over a crank or a key", () => {
+  for (const [kind, gap] of [["mill", 66], ["hand", 54]]) {
+    const game = checkpoint("hands", 1);
+    game.works.things = [];
+    const other = addThing(game.works, kind, 150, 300);
+    const hand = addThing(game.works, "hand", 150 + gap, 300);
+    const glove = { x: hand.x - 20, y: hand.y };
+    const handle = handleOf(other);
+    assert.ok(Math.hypot(handle.x - glove.x, handle.y - glove.y) <= handle.r + 4, "it does lie over it");
+    for (let i = 0; i < 3; i++) press(game, glove);
+    press(game, glove, false);
+    assert.equal(game.lesson?.hand, hand.id, kind);
+    // Tapping it again calls the lesson off, and the handle still answers in its own middle.
+    for (let i = 0; i < 3; i++) press(game, glove);
+    press(game, glove, false);
+    assert.equal(game.lesson, null);
+    press(game, handle);
+    assert.equal(other.holder, "player", kind);
+  }
+});

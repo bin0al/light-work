@@ -173,6 +173,8 @@ function hintFor(ui, game, keyboard, finger) {
   if (has("box") && !has("box").owner && !tips.pulled) return keyboard ? "Hold Space on the drawer, arrows aim, let go." : "Pull the drawer out and let go over open water.";
   if (has("school")?.note?.startsWith("no idle")) return "A blank hand learns beside the kind of thing another hand knows.";
   if (has("school") && !has("school").owner && !tips.rung && hands.some((hand) => !hand.tape)) return keyboard ? "Hold Space on the bell. Blank hands are listening." : "Swing the bell. Blank hands are listening.";
+  // Something was moved out of a hand's reach, and whatever it was part of has stopped.
+  if (hands.some((hand) => hand.tape?.touches.some(({ target }) => works.things.some((thing) => thing.id === target && !thing.dragged && !thing.glide && !inReach(hand, thing))))) return "A hand can't reach what it was shown. Move them closer.";
   if (["box", "ditto"].some((kind) => has(kind)?.note === "no gap big enough") && (tips.gapSaid || 0) < 1800) {
     tips.gapSaid = (tips.gapSaid || 0) + 1;
     return "It needs a wider gap. Move something over.";
