@@ -9,7 +9,7 @@ import { preview, setPrice, tickLampHands } from "../src/sim/crew.js";
 import { priceFor, putBack, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
 import { addThing, find, handleOf, inReach, isTended, keptShare, links, measure } from "../src/sim/works.js";
 
-const press = (game, at, down = true) => tickGame(game, [{ id: 1, ...at, down }]);
+const press = (game, { x, y }, down = true) => tickGame(game, [{ id: 1, x, y, down }]);
 const rest = (game, ticks) => {
   const seen = [];
   for (let i = 0; i < ticks; i++) (tickGame(game), seen.push(...game.events));
@@ -353,7 +353,7 @@ test("a copy leaves the minnows around it on their way, when there's room to", (
       const target = of(game, "stamp")[0] || addThing(game.works, "stamp", 100, 200);
       const before = links(game.works).map(({ from, to }) => `${from.id}>${to.id}`);
       if (game.works.things.length > 14) break;
-      carry(game, ditto, target);
+      assert.ok(carry(game, ditto, target).some((event) => event.type === "dittoed"), ditto.note);
       rest(game, 120);
       const after = links(game.works).map(({ from, to }) => `${from.id}>${to.id}`);
       for (const path of before) assert.ok(after.includes(path), `${at}: ${path} still goes there`);
@@ -434,4 +434,25 @@ test("a pond that has sunk thousands of works still counts", () => {
   rest(game, 300);
   assert.ok(Number.isFinite(game.money) && Number.isFinite(sunkRate(game)) && Number.isFinite(priceFor(game, "copier")));
   assert.ok(Number.isFinite(unpack(pack(game)).game.money));
+});
+
+test("the pen copies the hand along with what it works, wherever each of them came from", () => {
+  const game = yard();
+  sink(game, readyGroups(game)[0]);
+  const [box] = of(game, "box");
+  const [ditto] = of(game, "ditto");
+  const [first, other] = of(game, "hand");
+  Object.assign(other, { x: 340, y: 330 });
+  const [bought] = carry(game, box, { x: 150, y: 330 }).filter((event) => event.type === "bought");
+  const mill = find(game.works, bought.id);
+  rest(game, 90);
+  Object.assign(first, { x: mill.x + 75, y: mill.y + 50 });
+  tapGlove(game, first);
+  const at = handleOf(mill);
+  for (let i = 0; i < 100; i++) press(game, { x: at.x + Math.cos(i / 5.4) * 20, y: at.y + Math.sin(i / 5.4) * 20 });
+  press(game, at, false);
+  endLesson(game);
+  const [copied] = carry(game, ditto, mill).filter((event) => event.type === "dittoed");
+  assert.equal(copied?.parts, 2, ditto.note);
+  assert.equal(of(game, "hand").filter((hand) => hand.tape).length, 2, "lesson and all");
 });

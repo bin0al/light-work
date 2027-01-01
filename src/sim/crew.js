@@ -154,9 +154,11 @@ function missing(works, blank, known, who) {
 function trace(works, x, y, self) {
   const near = works.things.filter((thing) => thing !== self && distance(x, y, thing.x, thing.y) < THINGS[thing.kind].radius + 16).sort((a, b) => distance(x, y, a.x, a.y) - distance(x, y, b.x, b.y))[0];
   if (!near) return null;
-  // Something that was ordered or copied as one works is one, whoever it feeds by now.
   const group = groups(works).find(({ things }) => things.includes(near)).things;
-  const crew = group.filter((thing) => thing.set === near.set).sort((a, b) => a.id - b.id);
+  // Something ordered or copied as one works is still one, whoever it feeds by now, as long as its own
+  // hands do all the work in it. Pieces that other hands look after belong with those hands.
+  const whole = (set) => Boolean(set) && group.every((thing) => thing.set !== set || find(works, thing.owner)?.set === set);
+  const crew = group.filter((thing) => (whole(near.set) ? thing.set === near.set : !whole(thing.set))).sort((a, b) => a.id - b.id);
   const middle = { x: crew.reduce((sum, thing) => sum + thing.x, 0) / crew.length, y: crew.reduce((sum, thing) => sum + thing.y, 0) / crew.length };
   return crew.map(({ id, kind, x, y, tape, aim, owner }) => ({ id, kind, x: x - middle.x, y: y - middle.y, ...(tape && !tape.rod && { tape }), ...(aim && { aim }), ...(owner && { owner }) }));
 }
@@ -195,11 +197,14 @@ function orderDitto(game, ditto, { who, x, y }) {
 
 const ORDERS = { box: orderBox, school: ringSchool, ditto: orderDitto };
 export function tickOrders(game) {
+  // The bell only complains for a while. What the others say stays true until something changes.
+  for (const thing of game.works.things) if (thing.kind === "school" && thing.note && game.tick - thing.noted > 900) thing.note = "";
   for (const order of game.works.orders.splice(0)) {
     const tool = find(game.works, order.id);
     if (!tool) continue;
     // Why nothing happened stays written on it until something does.
     tool.note = ORDERS[tool.kind](game, tool, order);
+    tool.noted = game.tick;
     if (tool.note) game.events.push({ type: "refused", id: tool.id, x: tool.x, y: tool.y, who: order.who, why: tool.note });
   }
 }
