@@ -1,0 +1,189 @@
+// The HTML layer: money, hints, the tackle box and the journal.
+import { FISH } from "./data/fish.js";
+import { THINGS } from "./data/things.js";
+import { money } from "./format.js";
+import { fishFromSide } from "./render/fish.js";
+import { portrait } from "./render/things.js";
+import { buy, hasRoom, readyGroups, shopList, sunkRate } from "./sim/game.js";
+
+const $ = (id) => document.getElementById(id);
+
+export function createUi(hooks) {
+  const ui = { panel: null, chosen: null, drawn: "", hooks, keyboard: false, shown: {} };
+  $("box").onclick = () => toggle(ui, "shop");
+  $("book").onclick = () => toggle(ui, "journal");
+  $("sound").onclick = () => hooks.mute();
+  $("reset").onclick = () => {
+    const button = $("reset");
+    if (button.dataset.sure) return hooks.reset();
+    button.dataset.sure = "yes";
+    button.textContent = "Lose everything? Tap again";
+  };
+  for (const panel of document.querySelectorAll(".panel .close")) panel.onclick = () => toggle(ui, null);
+  $("buy").onclick = () => purchase(ui);
+  return ui;
+}
+
+export function toggle(ui, name) {
+  ui.panel = ui.panel === name ? null : name;
+  ui.drawn = "";
+  ui.chosen = null;
+  $("shop").hidden = ui.panel !== "shop";
+  $("journal").hidden = ui.panel !== "journal";
+  document.body.classList.toggle("open", Boolean(ui.panel));
+  $("reset").textContent = "Start over";
+  delete $("reset").dataset.sure;
+  if (ui.panel === "journal") drawJournal(ui.hooks.game());
+}
+
+function purchase(ui) {
+  const game = ui.hooks.game();
+  if (!ui.chosen || !buy(game, ui.chosen)) return;
+  ui.drawn = "";
+  // Step aside so the new thing can be seen arriving.
+  if (!shopList(game).some((entry) => entry.afford)) toggle(ui, null);
+}
+
+// Returns true if the key was for a panel.
+export function keyed(ui, event) {
+  const { code } = event;
+  if (code === "KeyB") return !$("box").hidden && toggle(ui, "shop"), true;
+  if (code === "KeyJ") return toggle(ui, "journal"), true;
+  if (code === "KeyM") return ui.hooks.mute(), true;
+  if (!ui.panel) return false;
+  if (code === "Escape") return toggle(ui, null), true;
+  if (ui.panel === "shop") {
+    const list = shopList(ui.hooks.game());
+    const step = code === "ArrowDown" ? 1 : code === "ArrowUp" ? -1 : 0;
+    if (step && list.length) {
+      const at = list.findIndex((entry) => entry.kind === ui.chosen);
+      ui.chosen = list[(at + step + list.length) % list.length].kind;
+      ui.drawn = "";
+      return true;
+    }
+    if (code === "Enter" || code === "Space") return event.repeat || purchase(ui), true;
+  }
+  return ["Tab", "Space", "Enter", "ArrowUp", "ArrowDown"].includes(code);
+}
+
+const price = (amount) => money(amount);
+
+function drawShop(ui, game) {
+  const list = shopList(game);
+  if (!list.length) return;
+  ui.chosen ||= (list.findLast((entry) => entry.afford) || list[list.length - 1]).kind;
+  const look = JSON.stringify([list, ui.chosen, hasRoom(game)]);
+  if (look === ui.drawn) return;
+  ui.drawn = look;
+  const rows = $("rows");
+  while (rows.children.length < list.length) {
+    const row = document.createElement("button");
+    row.className = "row";
+    row.innerHTML = '<canvas width="120" height="120"></canvas><span class="name"></span><span class="cost"></span>';
+    rows.append(row);
+  }
+  while (rows.children.length > list.length) rows.lastChild.remove();
+  list.forEach(({ kind, afford, price: cost }, i) => {
+    const row = rows.children[i];
+    if (row.dataset.kind !== kind) {
+      row.dataset.kind = kind;
+      portrait(row.querySelector("canvas"), kind);
+      row.querySelector(".name").textContent = THINGS[kind].name;
+      row.onclick = () => ((ui.chosen = kind), (ui.drawn = ""));
+    }
+    row.querySelector(".cost").textContent = price(cost);
+    row.classList.toggle("chosen", ui.chosen === kind);
+    row.classList.toggle("poor", !afford);
+  });
+  const chosen = list.find((entry) => entry.kind === ui.chosen) || list[0];
+  $("does").textContent = THINGS[chosen.kind].does;
+  const button = $("buy");
+  button.disabled = !chosen.afford || !hasRoom(game);
+  button.textContent = !hasRoom(game) ? "No room on the water" : chosen.afford ? `Buy for ${price(chosen.price)}` : `${price(chosen.price - game.money)} short`;
+}
+
+function drawJournal(game) {
+  const list = $("fish");
+  list.replaceChildren();
+  for (const [id, kind] of Object.entries(FISH)) {
+    const caught = game.fishing.caught[id];
+    const entry = document.createElement("div");
+    entry.className = "entry";
+    const canvas = document.createElement("canvas");
+    canvas.width = 200;
+    canvas.height = 96;
+    const c = canvas.getContext("2d");
+    c.scale(2, 2);
+    c.translate(50, 24);
+    fishFromSide(c, id, 84, Boolean(caught));
+    const name = document.createElement("b");
+    name.textContent = caught ? kind.name : "?";
+    const facts = document.createElement("span");
+    facts.textContent = caught ? `${caught.count} caught, best ${caught.best} cm` : "";
+    const note = document.createElement("i");
+    note.textContent = caught ? kind.note : "";
+    entry.append(canvas, name, facts, note);
+    list.append(entry);
+  }
+}
+
+// One short line, only while it's useful, and never again once it's been acted on.
+function hintFor(ui, game, keyboard) {
+  const { fishing, works, lesson, bought } = game;
+  const { rod, total } = fishing;
+  const tips = (game.tips ||= {});
+  const has = (kind) => works.things.find((thing) => thing.kind === kind);
+  if (lesson) return lesson.started ? "It's watching." : keyboard ? "Show it: Tab to a handle, hold Space." : "Show it. Work any handle in the light.";
+  if (rod.state === "fight") {
+    if (rod.tension > 0.86 && total < 12) return "Let go! Let it run.";
+    if (total < 1) return keyboard ? "Hold Space to reel." : "Hold to reel it in.";
+    if (total < 4 && !rod.pressing && rod.tension < 0.3) return "It's tired. Reel!";
+    return "";
+  }
+  if (rod.state === "bite" && total < 3) return "Now!";
+  if (rod.state === "wait" && total < 1) return "Wait until the float goes under.";
+  if (total < 1 && rod.state === "idle") return keyboard ? "Arrows aim. Space casts." : "Press the water near a shadow.";
+  if (!bought.mill && game.money >= THINGS.mill.price) return "Something in the tackle box is affordable.";
+  if (has("mill") && !tips.milled) return keyboard ? "Tab to the crank, hold Space." : "Turn the crank, round and round.";
+  if (has("stamp")?.tray.length > 2 && !tips.stamped) return "Press the big button.";
+  if (has("horn")?.tray.length > 2 && !tips.tooted) return "Pull the cord, then let go.";
+  const hands = works.things.filter((thing) => thing.kind === "hand");
+  if (hands.length && !tips.learned) return keyboard ? "Tab to the glove and press Space." : "Tap the glove. It wants to be shown something.";
+  if (!tips.wound && hands.some((hand) => hand.tape && hand.spring <= 0)) return "It ran down. Turn the key on its back.";
+  if (!game.sunk.length && readyGroups(game).length) return "Nothing here needs you any more. Let it go.";
+  if (!game.sunk.length && (tips.wound || 0) > 40 && hands.length > 1) return "A hand can be shown a key, too.";
+  return "";
+}
+
+export function learnTips(game) {
+  const tips = (game.tips ||= {});
+  for (const event of game.events) {
+    if (["milled", "stamped", "tooted", "learned"].includes(event.type) && (event.who === "player" || event.type === "learned")) tips[event.type] = (tips[event.type] || 0) + 1;
+    if (event.type === "wound" && event.who === "player") tips.wound = (tips.wound || 0) + 1;
+  }
+}
+
+const set = (ui, id, value) => {
+  if (ui.shown[id] === value) return;
+  ui.shown[id] = value;
+  $(id).textContent = value;
+};
+export function drawUi(ui, game, keyboard) {
+  set(ui, "money", money(Math.floor(game.money * 100) / 100));
+  const sunk = sunkRate(game);
+  const rate = sunk + (game.surfaceRate > 0.02 ? game.surfaceRate : 0);
+  set(ui, "rate", rate > 0.05 ? `${money(rate)} a second` : "");
+  set(ui, "hint", ui.panel ? "" : hintFor(ui, game, keyboard));
+  $("hint").classList.toggle("urgent", ui.shown.hint === "Now!" || ui.shown.hint.startsWith("Let go!"));
+  const list = shopList(game);
+  $("box").hidden = !list.length;
+  $("box").classList.toggle("call", !ui.panel && list.some((entry) => entry.afford && !game.bought[entry.kind]));
+  if (ui.panel === "shop") drawShop(ui, game);
+}
+export function greet(amount) {
+  const note = $("away");
+  note.textContent = `While you were away, the pond made ${money(amount)}.`;
+  note.hidden = false;
+  setTimeout(() => (note.hidden = true), 7000);
+}
+export const showMuted = (muted) => ($("sound").textContent = muted ? "Sound is off" : "Sound is on");

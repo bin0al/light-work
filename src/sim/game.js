@@ -1,0 +1,294 @@
+// The whole game state and its one entry point, tickGame(game, pointers).
+// A pointer is { id, x, y, down }: a finger, the mouse, or the keyboard's stand-in.
+import { RULES, SHOP_ORDER, THINGS } from "../data/things.js";
+import { aimRod, createFishing, pressRod, releaseRod, tickFishing } from "./fishing.js";
+import { addThing, createWorks, find, finishTape, grab, groups, handleOf, inReach, letGo, measure, move, POND, tickWorks } from "./works.js";
+import { clamp, distance, random } from "./rng.js";
+
+const IDLE_END = 48; // ticks without a touch that end a lesson
+
+export function createGame(seed = 1) {
+  return {
+    seed: seed >>> 0,
+    tick: 0,
+    money: 0,
+    earned: { fishing: 0, hands: 0, sunk: 0 },
+    bought: {},
+    fishing: createFishing(),
+    works: createWorks(),
+    sunk: [],
+    groups: [],
+    lesson: null,
+    pointers: {},
+    surfaceRate: 0,
+    events: [],
+    queued: [], // from taps on the HTML layer, which happen between ticks
+  };
+}
+
+// ---- Money ------------------------------------------------------------------
+
+export const sunkRate = (game) => game.sunk.reduce((sum, works) => sum + works.rate, 0);
+export const multiplierOf = (game) => game.sunk.reduce((product, works) => product * works.parts, 1);
+
+export function priceFor(game, kind) {
+  const { price, growth } = THINGS[kind];
+  const floating = game.works.things.filter((thing) => thing.kind === kind).length;
+  return Math.ceil(price * growth ** floating * game.sunk.reduce((total, _, i) => total * RULES.priceStep(i + 1), 1));
+}
+// The tackle box shows what was bought before, and the next thing once it's nearly affordable.
+export function shopList(game) {
+  if (!game.fishing.total) return [];
+  const list = [];
+  for (const kind of SHOP_ORDER) {
+    const seen = game.bought[kind] || list.length === 0 || (game.seen?.[kind] ?? false) || game.money >= priceFor(game, kind) * 0.4;
+    if (!seen) break;
+    game.seen = { ...game.seen, [kind]: true };
+    list.push({ kind, price: priceFor(game, kind), afford: game.money >= priceFor(game, kind) });
+  }
+  return list;
+}
+export const hasRoom = (game) => game.works.things.length < 24;
+
+export function buy(game, kind) {
+  const price = priceFor(game, kind);
+  if (game.money < price || !hasRoom(game)) return null;
+  game.money -= price;
+  game.bought[kind] = (game.bought[kind] || 0) + 1;
+  const { x, y } = freeSpot(game, THINGS[kind].radius);
+  const thing = addThing(game.works, kind, x, y);
+  thing.arrive = 50;
+  game.queued.push({ type: "bought", kind, id: thing.id, x, y });
+  return thing;
+}
+
+// The open water nearest the middle, so new things land within reach of old ones.
+function freeSpot(game, radius) {
+  const { things } = game.works;
+  const cx = things.length ? things.reduce((sum, thing) => sum + thing.x, 0) / things.length : 200;
+  const cy = things.length ? things.reduce((sum, thing) => sum + thing.y, 0) / things.length : 360;
+  let best = { x: 200, y: 330, score: Infinity };
+  for (let y = POND.top; y <= POND.bottom - 20; y += 14) {
+    for (let x = POND.left; x <= POND.right; x += 14) {
+      const crowd = things.reduce((sum, thing) => sum + Math.max(0, THINGS[thing.kind].radius + radius + 4 - distance(x, y, thing.x, thing.y)), 0);
+      const score = crowd * 50 + distance(x, y, cx, cy);
+      if (score < best.score) best = { x, y, score };
+    }
+  }
+  return { x: best.x + random(game), y: best.y + random(game) };
+}
+
+// ---- Lessons ----------------------------------------------------------------
+
+export function startLesson(game, id) {
+  const hand = find(game.works, id);
+  if (!hand || hand.kind !== "hand") return;
+  game.lesson = { hand: id, t: 0, started: false, touches: [], open: null, idle: 0 };
+  hand.spring = Math.max(hand.spring, 0);
+  hand.pausedTape = hand.tape;
+  hand.tape = null;
+  game.events.push({ type: "lesson", x: hand.x, y: hand.y });
+}
+export function endLesson(game) {
+  const { lesson, works } = game;
+  if (!lesson) return;
+  const hand = find(works, lesson.hand);
+  if (lesson.open) {
+    const thing = find(works, lesson.open.target);
+    if (thing) letGo(works, thing, "player");
+  }
+  game.lesson = null;
+  const learned = lesson.started && finishTape(works, hand, lesson.touches);
+  if (!learned) hand.tape = hand.pausedTape;
+  delete hand.pausedTape;
+  game.events.push({ type: learned ? "learned" : "unlearned", x: hand.x, y: hand.y, id: hand.id });
+}
+
+// ---- Sinking ----------------------------------------------------------------
+
+export const readyGroups = (game) => game.groups.filter((group) => group.ready);
+
+export function sink(game, group) {
+  const ids = new Set(group.things.map((thing) => thing.id));
+  const parts = group.things.length;
+  const rate = measure(group.things, game.works.multiplier);
+  game.works.things = game.works.things.filter((thing) => !ids.has(thing.id));
+  game.works.goods = game.works.goods.filter((good) => !ids.has(good.to));
+  game.sunk.push({
+    parts,
+    rate,
+    x: group.x,
+    y: group.y,
+    t: 0,
+    things: group.things.map(({ id, kind, x, y, tape }) => ({ id, kind, x: x - group.x, y: y - group.y, ...(tape && { tape }) })),
+  });
+  // Older works keep their shape but not their recordings, which keeps the save small.
+  for (const old of game.sunk.slice(0, -6)) for (const thing of old.things) delete thing.tape;
+  game.works.multiplier = multiplierOf(game);
+  game.groups = groups(game.works);
+  game.events.push({ type: "sank", x: group.x, y: group.y, parts, rate, multiplier: game.works.multiplier });
+}
+
+// ---- Pointers ---------------------------------------------------------------
+
+function thingAt(game, x, y) {
+  let best = null;
+  let nearest = Infinity;
+  for (const thing of game.works.things) {
+    const handle = handleOf(thing);
+    const gap = distance(x, y, handle.x, handle.y);
+    if (gap <= handle.r + 4 && gap / handle.r < nearest) [best, nearest] = [{ thing, part: "handle" }, gap / handle.r];
+  }
+  if (best) return best;
+  const body = game.works.things.findLast((thing) => distance(x, y, thing.x, thing.y) <= THINGS[thing.kind].radius);
+  return body ? { thing: body, part: "body" } : null;
+}
+
+function press(game, pointer) {
+  const { x, y } = pointer;
+  const { rod } = game.fishing;
+  if (game.lesson) return pressInLesson(game, pointer);
+  if (rod.state === "fight") return Object.assign(pointer, { job: "rod" }), pressRod(game, x, y);
+  const lantern = readyGroups(game).find((group) => distance(x, y, group.x, group.y) < 27);
+  if (lantern) return (pointer.job = "none"), sink(game, lantern);
+  const hit = thingAt(game, x, y);
+  if (hit?.part === "handle") {
+    const holder = hit.thing.holder;
+    // The player's hand always wins.
+    if (holder !== null && holder !== "player") letGo(game.works, hit.thing, holder);
+    if (hit.thing.holder === null && grab(game.works, hit.thing, "player", x, y)) {
+      pointer.job = "work";
+      pointer.thing = hit.thing.id;
+      return;
+    }
+  }
+  if (hit) {
+    Object.assign(pointer, { job: "drag", thing: hit.thing.id, offX: hit.thing.x - x, offY: hit.thing.y - y, startX: x, startY: y, moved: false });
+    return;
+  }
+  if (y > 596 && rod.state === "idle") return void (pointer.job = "none");
+  pointer.job = "rod";
+  pressRod(game, x, y);
+}
+
+function pressInLesson(game, pointer) {
+  const { lesson, works } = game;
+  const hand = find(works, lesson.hand);
+  pointer.job = "none";
+  const hit = thingAt(game, pointer.x, pointer.y);
+  if (hit?.thing === hand) {
+    if (hit.part === "handle") game.events.push({ type: "ownkey", x: hand.x, y: hand.y });
+    else if (!lesson.started) endLesson(game);
+    return;
+  }
+  if (hit?.part === "handle" && inReach(hand, hit.thing) && !lesson.open) {
+    const thing = hit.thing;
+    if (thing.holder !== null && thing.holder !== "player") letGo(works, thing, thing.holder);
+    if (!grab(works, thing, "player", pointer.x, pointer.y)) return;
+    lesson.started = true;
+    lesson.open = { target: thing.id, start: lesson.t, points: [], turned: 0 };
+    lesson.touches.push(lesson.open);
+    Object.assign(pointer, { job: "work", thing: thing.id });
+  } else if (!lesson.started && distance(pointer.x, pointer.y, hand.x, hand.y) > RULES.reach) endLesson(game);
+}
+
+function tickPointer(game, pointer) {
+  const { works, lesson } = game;
+  if (pointer.job === "rod") aimRod(game, pointer.x, pointer.y);
+  else if (pointer.job === "work") {
+    const thing = find(works, pointer.thing);
+    if (!thing || thing.holder !== "player") return void (pointer.job = "none");
+    const turned = move(works, thing, "player", pointer.x, pointer.y);
+    if (lesson?.open?.target === thing.id) {
+      const handle = handleOf(thing);
+      lesson.open.points.push([pointer.x - handle.x, pointer.y - handle.y]);
+      lesson.open.turned += turned;
+    }
+  } else if (pointer.job === "drag") {
+    const thing = find(works, pointer.thing);
+    if (!thing) return void (pointer.job = "none");
+    if (!pointer.moved && distance(pointer.x, pointer.y, pointer.startX, pointer.startY) < 7) return;
+    pointer.moved = true;
+    thing.dragged = true;
+    thing.x = clamp(pointer.x + pointer.offX, POND.left, POND.right);
+    thing.y = clamp(pointer.y + pointer.offY, POND.top, POND.bottom);
+  }
+}
+
+function release(game, pointer) {
+  const { works, lesson } = game;
+  if (pointer.job === "rod") releaseRod(game);
+  const thing = pointer.thing && find(works, pointer.thing);
+  if (pointer.job === "work" && thing) {
+    letGo(works, thing, "player");
+    if (lesson?.open?.target === thing.id) {
+      lesson.open = null;
+      lesson.idle = 0;
+    }
+  }
+  if (pointer.job === "drag" && thing) {
+    thing.dragged = false;
+    if (pointer.moved) thing.loose = works.tick;
+    if (!pointer.moved) {
+      if (thing.kind === "hand") startLesson(game, thing.id);
+      else game.events.push({ type: "knock", x: thing.x, y: thing.y });
+    }
+  }
+}
+
+// ---- One tick ---------------------------------------------------------------
+
+export function tickGame(game, pointers = []) {
+  game.tick++;
+  game.events.length = 0;
+  game.events.push(...game.queued.splice(0));
+  for (const next of pointers) {
+    const now = (game.pointers[next.id] ||= { down: false });
+    const was = now.down;
+    now.x = next.x;
+    now.y = next.y;
+    now.down = next.down;
+    if (next.down && !was) press(game, now);
+    if (now.down) tickPointer(game, now);
+    else if (was) {
+      tickPointer(game, now);
+      release(game, now);
+      delete game.pointers[next.id];
+    } else delete game.pointers[next.id];
+  }
+  const { lesson } = game;
+  if (lesson?.started) {
+    lesson.t++;
+    if (!lesson.open) lesson.idle++;
+    if (lesson.t >= RULES.tape || (!lesson.open && lesson.idle > IDLE_END)) endLesson(game);
+  }
+  tickFishing(game);
+  tickWorks(game.works);
+  for (const thing of game.works.things) if (thing.arrive > 0) thing.arrive--;
+  const { sold } = game.works;
+  game.works.sold = 0;
+  game.money += sold;
+  game.earned.hands += sold;
+  game.surfaceRate += (sold * 60 - game.surfaceRate) / 480;
+  const below = sunkRate(game) / 60;
+  game.money += below;
+  game.earned.sunk += below;
+  for (const works of game.sunk) works.t++;
+  if (game.tick % 10 === 0) {
+    const before = readyGroups(game).length;
+    game.groups = groups(game.works);
+    if (readyGroups(game).length > before) game.events.push({ type: "ready", ...pickPoint(readyGroups(game)) });
+  }
+  game.events.push(...game.works.events);
+  game.works.events.length = 0;
+}
+const pickPoint = (list) => ({ x: list[list.length - 1].x, y: list[list.length - 1].y });
+
+// Keyboard players move things a step at a time.
+export function nudge(game, id, dx, dy) {
+  const thing = find(game.works, id);
+  if (!thing) return;
+  thing.loose = game.works.tick;
+  thing.x = clamp(thing.x + dx, POND.left, POND.right);
+  thing.y = clamp(thing.y + dy, POND.top, POND.bottom);
+}

@@ -1,16 +1,151 @@
+import { play, reel, setMuted, sleep, wake } from "./audio.js";
+import { createInput, focusPlace, readPointers } from "./input.js";
+import { createView, draw, feed, resize, tickView } from "./render/view.js";
+import { forget, load, pack, store, unpack } from "./save.js";
+import { checkpoint } from "./sim/checkpoints.js";
+import { createGame, sunkRate, tickGame } from "./sim/game.js";
+import { isTended, keptShare } from "./sim/works.js";
+import { createUi, drawUi, greet, keyed, learnTips, showMuted } from "./ui.js";
+
+const TICK = 1000 / 60;
+const query = new URLSearchParams(location.search);
+const harness = query.has("harness");
 const canvas = document.getElementById("pond");
-const context = canvas.getContext("2d");
-const state = { tick: 0, x: 200, y: 200, down: false };
-addEventListener("pointermove", (e) => ((state.x = e.clientX), (state.y = e.clientY)));
-addEventListener("pointerdown", () => (state.down = true));
-addEventListener("pointerup", () => (state.down = false));
-addEventListener("keydown", (e) => { if (e.code === "KeyB") throw new Error("deliberate test error"); });
-function draw() {
-  canvas.width = innerWidth; canvas.height = innerHeight;
-  context.fillStyle = "#14414a"; context.fillRect(0, 0, innerWidth, innerHeight);
-  context.fillStyle = state.down ? "#f2b632" : "#f3e6c8";
-  context.beginPath(); context.arc(state.x, state.y, 20, 0, 7); context.fill();
+const view = createView(canvas);
+let game = createGame(harness ? Number(query.get("seed") || 1) : (Math.random() * 2 ** 32) >>> 0);
+let muted = false;
+let resetting = false;
+
+const mute = () => {
+  muted = !muted;
+  setMuted(muted);
+  showMuted(muted);
+  game.muted = muted;
+};
+const ui = createUi({
+  game: () => game,
+  mute,
+  reset() {
+    resetting = true;
+    forget();
+    location.reload();
+  },
+});
+const input = createInput(canvas, view, { wake, game: () => game, key: (event) => keyed(ui, event) });
+
+function earnAway(seconds) {
+  const amount = sunkRate(game) * seconds;
+  game.money += amount;
+  game.earned.sunk += amount;
+  return amount;
 }
-const tick = () => state.tick++;
-if (new URLSearchParams(location.search).has("harness")) window.__harness = { step(n) { while (n--) tick(); }, draw, state: () => ({ ...state }), goto() {} };
-else (function loop() { tick(); draw(); requestAnimationFrame(loop); })();
+if (!harness) {
+  const saved = load();
+  if (saved) {
+    game = saved.game;
+    if (game.muted) mute();
+    const amount = earnAway(saved.away);
+    if (amount > 0 && saved.away > 60) greet(amount);
+  }
+}
+
+function tick() {
+  const pointers = readPointers(input, game);
+  view.finger = pointers.find((pointer) => pointer.down) || null;
+  tickGame(game, pointers);
+  learnTips(game);
+  feed(view, game);
+  tickView(view, game);
+  if (!harness || game.events.length) play(game.events);
+  reel(game.fishing.rod, game.tick);
+}
+function render() {
+  view.focus = input.keyboard ? focusPlace(input, game) : null;
+  view.cursor = input.keyboard && !input.focus ? input.aim : null;
+  draw(view, game);
+  drawUi(ui, game, input.keyboard);
+}
+
+resize(view);
+addEventListener("resize", () => (resize(view), render()));
+
+if (harness) {
+  document.documentElement.classList.add("still");
+  const log = [];
+  window.__harness = {
+    step(frames) {
+      for (let i = 0; i < frames; i++) {
+        tick();
+        for (const event of game.events) if (!["ratchet", "trayed", "wound", "milled", "sold", "stamped"].includes(event.type)) log.push({ tick: game.tick, ...event });
+        log.splice(0, Math.max(0, log.length - 14));
+      }
+      render();
+    },
+    draw: render,
+    goto(name) {
+      game = checkpoint(name, game.seed);
+      render();
+    },
+    reload() {
+      game = unpack(pack(game)).game;
+      render();
+    },
+    state() {
+      const { fishing, works } = game;
+      const { rod } = fishing;
+      const round = (n) => Math.round(n * 100) / 100;
+      return {
+        tick: game.tick,
+        scene: ui.panel || (game.lesson ? "lesson" : "pond"),
+        money: round(game.money),
+        moneyText: document.getElementById("money").textContent,
+        rate: document.getElementById("rate").textContent,
+        hint: document.getElementById("hint").textContent,
+        multiplier: works.multiplier,
+        earned: Object.fromEntries(Object.entries(game.earned).map(([key, value]) => [key, round(value)])),
+        rod: { state: rod.state, x: round(rod.x / 1), y: round(rod.y), tension: round(rod.tension), strain: round(rod.strain) },
+        screen: { scale: round(view.scale), x: round(view.x), y: round(view.y) },
+        fish: fishing.fish.map((fish) => ({ kind: fish.kind, cm: fish.cm, x: Math.round(fish.x), y: Math.round(fish.y), mode: fish.mode })),
+        caught: fishing.caught,
+        lost: fishing.lost,
+        things: works.things.map((thing) => ({
+          id: thing.id,
+          kind: thing.kind,
+          x: Math.round(thing.x),
+          y: Math.round(thing.y),
+          needsYou: !isTended(works, thing),
+          tray: thing.tray.length,
+          ...(thing.kind === "hand" && { taught: Boolean(thing.tape), spring: round(thing.spring), kept: round(keptShare(works, thing)) }),
+        })),
+        ready: game.groups.filter((group) => group.ready).map((group) => ({ x: Math.round(group.x), y: Math.round(group.y), parts: group.things.length })),
+        sunk: game.sunk.map(({ parts, rate }) => ({ parts, rate: round(rate) })),
+        recentEvents: log.map(({ tick, type }) => `${tick} ${type}`),
+      };
+    },
+  };
+  render();
+} else {
+  let last = performance.now();
+  let owed = 0;
+  const loop = (now) => {
+    const passed = now - last;
+    last = now;
+    // After a long pause, pay what the sunken works earned instead of replaying it.
+    if (passed > 2000) earnAway(passed / 1000);
+    owed = Math.min(owed + Math.min(passed, 2000), TICK * 5);
+    while (owed >= TICK) {
+      tick();
+      owed -= TICK;
+    }
+    render();
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  const keep = () => resetting || store(game);
+  setInterval(keep, 8000);
+  addEventListener("pagehide", keep);
+  document.addEventListener("visibilitychange", () => {
+    sleep(document.hidden);
+    if (document.hidden) keep();
+  });
+}

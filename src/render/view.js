@@ -1,0 +1,614 @@
+// Draws one frame. Reads the game, never changes it. Effects are fed by game.events.
+import { FISH } from "../data/fish.js";
+import { RULES, THINGS } from "../data/things.js";
+import { money } from "../format.js";
+import { HOME, lengthOf, tipOf } from "../sim/fishing.js";
+import { readyGroups } from "../sim/game.js";
+import { find, handleOf, inReach, isTended, nextFor } from "../sim/works.js";
+import { box, circle, COLORS, ellipse, glow, INK, line, mix, poly, shape, shine, text } from "./ink.js";
+import { fishFromAbove, fishFromSide } from "./fish.js";
+import { arm, drawThing, minnow, sunkenPicture } from "./things.js";
+
+const WIDTH = 400;
+const HEIGHT = 720;
+const TAU = Math.PI * 2;
+const wobble = (i) => Math.sin(i * 12.9898) * 43758.5453 % 1;
+
+export function createView(canvas) {
+  return { canvas, c: canvas.getContext("2d"), scale: 1, x: 0, y: 0, tick: 0, rings: [], drops: [], pops: [], card: null, shake: 0, flash: 0, backdrop: null, catLook: 0, line: [], cursor: null };
+}
+
+export function resize(view) {
+  const { canvas } = view;
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+  canvas.width = Math.round(w * ratio);
+  canvas.height = Math.round(h * ratio);
+  view.scale = Math.min(w / WIDTH, h / HEIGHT);
+  view.x = (w - WIDTH * view.scale) / 2;
+  view.y = (h - HEIGHT * view.scale) / 2;
+  view.ratio = ratio;
+  view.left = -view.x / view.scale;
+  view.top = -view.y / view.scale;
+  view.right = WIDTH - view.left;
+  view.bottom = HEIGHT - view.top;
+  view.backdrop = paintBackdrop(view);
+}
+export const toWorld = (view, x, y) => ({ x: (x - view.x) / view.scale, y: (y - view.y) / view.scale });
+const frame = (view, c) => c.setTransform(view.scale * view.ratio, 0, 0, view.scale * view.ratio, view.x * view.ratio, view.y * view.ratio);
+
+// ---- The pond itself, painted once per size ---------------------------------
+
+function paintBackdrop(view) {
+  const make = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = view.canvas.width;
+    canvas.height = view.canvas.height;
+    const c = canvas.getContext("2d");
+    frame(view, c);
+    return [canvas, c];
+  };
+  const { left, top, right, bottom } = view;
+  const [water, w] = make();
+  const g = w.createRadialGradient(200, 340, 30, 200, 340, 430);
+  g.addColorStop(0, "#0c2a32");
+  g.addColorStop(0.55, "#12383f");
+  g.addColorStop(1, "#1b4d53");
+  w.fillStyle = g;
+  w.fillRect(left, top, right - left, bottom - top);
+
+  const [shore, s] = make();
+  const edge = (i, size) => Math.sin(i * 0.031) * size + Math.sin(i * 0.083 + 2) * size * 0.45;
+  const bank = (color, inset, ink) => {
+    shape(s, color, (c) => {
+      c.moveTo(left - 20, top - 20);
+      c.lineTo(right + 20, top - 20);
+      c.lineTo(right + 20, 74 - inset);
+      for (let x = right + 20; x >= left - 20; x -= 10) c.lineTo(x, 70 - inset + edge(x, 7));
+      c.closePath();
+    }, ink);
+    for (const side of [-1, 1]) {
+      const from = side < 0 ? left - 20 : right + 20;
+      const at = side < 0 ? -10 + inset * 0.4 : 410 - inset * 0.4;
+      if ((side < 0 && left > -12) || (side > 0 && right < 412)) continue;
+      shape(s, color, (c) => {
+        c.moveTo(from, top - 20);
+        for (let y = top - 20; y <= bottom + 20; y += 10) c.lineTo(at - side * edge(y + side * 70, 8) * 0.9 - side * Math.max(0, 110 - y) * 0.25, y);
+        c.lineTo(from, bottom + 20);
+        c.closePath();
+      }, ink);
+    }
+  };
+  bank("#2c6a62", -7, 0);
+  bank("#1d3a31", 0, 2.6);
+  bank("#244a3b", 13, 0);
+  // Reeds, seen from above: little bursts of blades.
+  const tuft = (x, y, size, tone) => {
+    for (let i = 0; i < 9; i++) {
+      const angle = (i / 9) * TAU + wobble(x + i) * 0.7;
+      const long = size * (0.7 + Math.abs(wobble(y + i * 3)) * 0.6);
+      line(s, INK, 4.6, (c) => (c.moveTo(x, y), c.quadraticCurveTo(x + Math.cos(angle) * long * 0.6, y + Math.sin(angle) * long * 0.6 - 3, x + Math.cos(angle + 0.25) * long, y + Math.sin(angle + 0.25) * long)));
+      line(s, tone, 2.4, (c) => (c.moveTo(x, y), c.quadraticCurveTo(x + Math.cos(angle) * long * 0.6, y + Math.sin(angle) * long * 0.6 - 3, x + Math.cos(angle + 0.25) * long, y + Math.sin(angle + 0.25) * long)));
+    }
+  };
+  for (let x = Math.floor(left / 46) * 46; x < right + 40; x += 46) tuft(x + wobble(x) * 16, 62 + edge(x, 7) + wobble(x + 9) * 9, 17 + Math.abs(wobble(x + 4)) * 9, x % 92 ? "#3a6f52" : "#2f5d46");
+  for (const side of [-1, 1]) for (let y = 120; y < bottom; y += 58) {
+    const x = side < 0 ? -16 : 416;
+    if (x > left && x < right) tuft(x - side * edge(y + side * 70, 8) * 0.9, y + wobble(y) * 20, 18, "#2f5d46");
+  }
+  // Lily pads in the corners, where nobody casts.
+  const pad = (x, y, r, turn, flower) => {
+    shape(s, "rgba(2,12,16,.3)", ellipse(x + 4, y + 7, r, r * 0.92), 0);
+    shape(s, "#3a6f52", (c) => (c.moveTo(x, y), c.arc(x, y, r, turn, turn + 5.7), c.closePath()));
+    for (let i = 1; i < 6; i++) line(s, "rgba(7,26,32,.28)", 1.4, (c) => (c.moveTo(x, y), c.lineTo(x + Math.cos(turn + i * 0.95) * r * 0.8, y + Math.sin(turn + i * 0.95) * r * 0.8)));
+    if (flower) {
+      for (let i = 0; i < 7; i++) shape(s, "#e9c9c0", ellipse(x + Math.cos(i * 0.9) * 6, y + Math.sin(i * 0.9) * 6, 6, 3, i * 0.9), 1.3);
+      shape(s, COLORS.cream, circle(x, y, 3.5), 1.2);
+    }
+  };
+  pad(30, 612, 21, 0.4, true);
+  pad(66, 640, 14, 2.2);
+  pad(22, 655, 12, 4);
+  pad(372, 606, 19, 2.8);
+  pad(343, 634, 13, 5.2);
+  pad(382, 96, 14, 1);
+  // The jetty.
+  shape(s, "rgba(2,12,16,.35)", box(163, 600, 92, bottom - 560, 4), 0);
+  for (const x of [162, 238]) shape(s, COLORS.woodDark, circle(x, 604, 7));
+  for (let y = 592, i = 0; y < bottom + 20; y += 17, i++) {
+    const out = wobble(i) * 3;
+    shape(s, mix(COLORS.wood, "#93694d", Math.abs(wobble(i + 5))), box(156 + out, y, 88 - out + wobble(i + 2) * 3, 15, 2.5), 2.2);
+    line(s, "rgba(7,26,32,.22)", 1.3, (c) => (c.moveTo(166, y + 6), c.lineTo(206 + wobble(i) * 20, y + 7)));
+    for (const x of [163, 237]) shape(s, "rgba(7,26,32,.6)", circle(x, y + 7.5, 1.4), 0);
+  }
+  return { water, shore };
+}
+
+function paintSurface(c, view) {
+  const t = view.tick;
+  // The moon, broken up by the water.
+  c.save();
+  c.globalAlpha = 0.2;
+  for (let i = -4; i <= 4; i++) {
+    const half = Math.sqrt(26 - i * i) * 5.4;
+    const slide = Math.sin(t * 0.021 + i * 0.9) * (2 + Math.abs(i) * 0.8);
+    shape(c, COLORS.cream, box(306 - half + slide, 152 + i * 6.2, half * 2, 4.4, 2.2), 0);
+  }
+  c.globalAlpha = 0.07;
+  for (let i = 0; i < 16; i++) {
+    const y = view.top + ((i * 61.7 + t * 0.05) % (view.bottom - view.top));
+    const x = 200 + wobble(i) * 210 + Math.sin(t * 0.008 + i) * 14;
+    const long = 22 + Math.abs(wobble(i + 31)) * 40;
+    line(c, "#bfe3dc", 2, (c) => (c.moveTo(x - long, y), c.quadraticCurveTo(x, y - 4 + Math.sin(t * 0.03 + i) * 3, x + long, y)));
+  }
+  c.restore();
+}
+
+// ---- What sank --------------------------------------------------------------
+
+// Each works settles in its own place on the bottom. What you see is mostly the
+// light of the strokes it was taught, still being made.
+const pictures = new WeakMap();
+function paintSunk(c, view, game) {
+  const { sunk } = game;
+  const t = view.tick;
+  for (let i = Math.max(0, sunk.length - 40); i < sunk.length; i++) {
+    const works = sunk[i];
+    const age = sunk.length - 1 - i;
+    const down = Math.min(1, works.t / 260);
+    const ease = 1 - (1 - down) ** 2.2;
+    const depth = Math.max(0.3, 0.74 - age * 0.05);
+    const size = 1 - (1 - depth) * ease;
+    const angle = i * 2.39996 + 0.6;
+    const away = 42 + Math.sqrt((i % 24) + 0.5) * 38;
+    const sx = works.x + (200 + Math.cos(angle) * Math.min(130, away) - works.x) * ease * 0.8;
+    const sy = works.y + (330 + Math.sin(angle) * Math.min(190, away * 1.2) - works.y) * ease * 0.8;
+    c.save();
+    c.translate(sx, sy);
+    c.scale(size, size);
+    c.globalAlpha = Math.max(0.24, 1 - ease * 0.4 - age * 0.06);
+    glow(c, 0, 0, 120, "#3f8f7c", 0.34 * ease);
+    if (age < 14) {
+      if (!pictures.has(works)) pictures.set(works, sunkenPicture(works));
+      const { canvas, reach } = pictures.get(works);
+      c.drawImage(canvas, -reach, -reach, reach * 2, reach * 2);
+      for (const thing of works.things) {
+        glow(c, thing.x, thing.y + 20, 22, COLORS.lamp, 0.6 + 0.12 * Math.sin(t * 0.05 + thing.id));
+        if (thing.tape) paintStroke(c, works, thing, t);
+      }
+    } else for (const thing of works.things) glow(c, thing.x * 0.7, thing.y * 0.7, 20, COLORS.lamp, 0.55);
+    c.restore();
+  }
+}
+function paintStroke(c, works, hand, t) {
+  const { touches, length } = hand.tape;
+  const now = t % length;
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  for (const touch of touches) {
+    const thing = works.things.find((one) => one.id === touch.target);
+    if (!thing) continue;
+    const { handle } = THINGS[thing.kind];
+    for (let back = 0; back < 26; back += 2) {
+      const at = now - touch.start - back;
+      if (at < 0 || at >= touch.points.length) continue;
+      const [px, py] = touch.points[Math.floor(at)];
+      c.globalAlpha = 0.75 * (1 - back / 26);
+      c.fillStyle = COLORS.lamp;
+      c.beginPath();
+      c.arc(thing.x + handle.x + px, thing.y + handle.y + py, 4.2 * (1 - back / 34), 0, 7);
+      c.fill();
+    }
+  }
+  c.restore();
+}
+
+// ---- The player, the cat and the rod ----------------------------------------
+
+function paintAngler(c, view, game) {
+  const { rod } = game.fishing;
+  const t = view.tick;
+  const busy = rod.state === "fight";
+  const lean = rod.lean * 7;
+  // The cat watches the float, and sits up for a fish.
+  const perk = rod.state === "bite" || busy || rod.state === "land" ? 1 : 0;
+  view.catLook += ((rod.state === "idle" ? Math.sin(t * 0.004) * 0.3 - 1.4 : Math.atan2(rod.y - 622, rod.x - 226)) - view.catLook) * 0.06;
+  c.save();
+  c.translate(228, 628);
+  const flick = Math.sin(t * (0.03 + perk * 0.14)) * (3 + perk * 3);
+  const tail = (c) => (c.moveTo(4, 9), c.bezierCurveTo(13, 16, 12 + flick * 0.5, 24, 3 + flick, 27));
+  line(c, INK, 8, tail);
+  line(c, "#4b4a50", 4.4, tail);
+  shape(c, "#4b4a50", ellipse(0, 2, 9, 12 - perk * 2));
+  c.translate(Math.cos(view.catLook) * 4, -9 - perk * 2 + Math.sin(view.catLook) * 2);
+  c.rotate(view.catLook + Math.PI / 2);
+  for (const s of [-1, 1]) shape(c, "#4b4a50", poly([s * 2, -4], [s * 7.5, -3], [s * 6.5, -11]), 1.8);
+  shape(c, "#4b4a50", circle(0, 0, 7.6));
+  c.restore();
+
+  const hands = { x: 206 + lean * 0.6, y: 586 - (rod.state === "aim" ? -7 : 0) };
+  const tip = rodTip(view, game);
+  const pull = busy ? rod.tension : 0;
+  const mid = { x: (hands.x + tip.x) / 2 - rod.lean * 9 * (1 + pull), y: (hands.y + tip.y) / 2 - pull * 9 };
+  const stick = (c) => (c.moveTo(hands.x - 2, hands.y + 12), c.lineTo(hands.x, hands.y), c.quadraticCurveTo(mid.x, mid.y, tip.x, tip.y));
+  c.save();
+  c.translate(190 + lean * 0.35, 606);
+  c.rotate(rod.lean * 0.14);
+  for (const s of [-1, 1]) shape(c, "#3c4a52", box(s * 8 - 5, -17, 10, 16, 5), 2.2);
+  shape(c, COLORS.red, ellipse(0, 4, 20, 13));
+  line(c, INK, 11, (c) => (c.moveTo(14, 1), c.lineTo(15 + lean * 0.2, -15)));
+  line(c, COLORS.red, 6.5, (c) => (c.moveTo(14, 1), c.lineTo(15 + lean * 0.2, -15)));
+  shape(c, "#e6b998", circle(15 + lean * 0.2, -18), 1.8);
+  const nod = Math.sin(t * 0.03) * 0.7 - (rod.state === "bite" ? 2 : 0);
+  shape(c, "#64795a", ellipse(0, 1 + nod, 17, 16));
+  shape(c, "#7c9170", circle(0, 0 + nod, 9.5), 1.8);
+  shine(c, (c) => c.arc(0, nod, 13, 3.4, 4.6), 0.22);
+  c.restore();
+  line(c, INK, 5, stick);
+  line(c, "#b98d5e", 2.5, stick);
+}
+
+function rodTip(view, game) {
+  const { rod } = game.fishing;
+  const tip = tipOf(rod);
+  if (rod.state === "aim") return { x: tip.x + 8, y: tip.y + 26 + Math.min(10, rod.t * 1.4) };
+  if (rod.state === "fly" && rod.t < 9) return { x: tip.x, y: tip.y + 20 - rod.t * 4.4 };
+  if (rod.state === "fight") {
+    const angle = Math.atan2(rod.y - tip.y, rod.x - tip.x);
+    const bend = 6 + rod.tension * 15;
+    return { x: tip.x + Math.cos(angle) * bend * 0.6, y: tip.y + Math.sin(angle) * bend * 0.3 + Math.sin(view.tick * 0.9) * rod.strain * 2 };
+  }
+  return tip;
+}
+
+function paintLine(c, view, game) {
+  const { rod, fish } = game.fishing;
+  if (rod.state === "idle" || rod.state === "aim" || rod.state === "land") return;
+  const tip = rodTip(view, game);
+  let { x, y } = rod;
+  let high = 0;
+  if (rod.state === "fly") {
+    const u = Math.min(1, rod.t / rod.flight);
+    x = rod.fromX + (rod.aimX - rod.fromX) * u;
+    y = rod.fromY + (rod.aimY - rod.fromY) * u;
+    high = Math.sin(u * Math.PI) * 74;
+  }
+  const fighting = rod.state === "fight";
+  const biter = fighting && fish.find((entry) => entry.id === rod.fish);
+  if (biter) {
+    const nose = lengthOf(biter) * 0.5 * FISH[biter.kind].shape[1];
+    x += Math.cos(biter.angle) * nose;
+    y += Math.sin(biter.angle) * nose - (biter.air > 0 ? Math.sin((biter.air / 34) * Math.PI) * 34 : 0);
+  }
+  const sag = fighting ? 14 * (1 - Math.min(1, rod.tension)) : rod.state === "fly" ? -10 : 13;
+  const hum = fighting && rod.tension > 0.85 ? Math.sin(view.tick * 2.2) * 2 : 0;
+  const color = fighting ? mix(COLORS.cream, COLORS.coral, Math.max(0, Math.min(1, (rod.tension - 0.55) / 0.4))) : COLORS.cream;
+  c.save();
+  c.globalAlpha = fighting ? 0.95 : 0.7;
+  line(c, color, fighting ? 1.9 : 1.3, (c) => (c.moveTo(tip.x, tip.y), c.quadraticCurveTo((tip.x + x) / 2 + hum, (tip.y + y - high) / 2 + sag, x, y - high)));
+  c.restore();
+  if (fighting) {
+    const one = biter;
+    if (!one) return;
+    // Strain, shown around the fish because that's where the eyes are.
+    const r = lengthOf(one) * 0.55 + 20;
+    const share = Math.min(1, rod.tension);
+    c.save();
+    c.translate(one.x + hum, one.y);
+    c.globalAlpha = 0.28;
+    line(c, INK, 7, (c) => c.arc(0, 0, r, -Math.PI * 0.85, -Math.PI * 0.15));
+    c.globalAlpha = 0.95;
+    line(c, color, share > 0.85 ? 5.5 : 4, (c) => c.arc(0, 0, r, -Math.PI * 0.85, -Math.PI * (0.85 - 0.7 * share)));
+    c.restore();
+    return;
+  }
+  const dip = rod.state === "bite" ? 1 : rod.dip > 0 ? 0.5 * Math.sin((rod.dip / 9) * Math.PI) : 0;
+  const hop = rod.hop > 0 ? Math.sin((rod.hop / 10) * Math.PI) * 6 : 0;
+  c.save();
+  c.translate(x, y - high - hop + Math.sin(view.tick * 0.07) * 0.8);
+  if (high > 2) shape(c, "rgba(2,12,16,.35)", ellipse(0, high, 5, 3), 0);
+  const size = 1 + high / 120;
+  c.scale(size * (1 - dip * 0.35), size * (1 - dip * 0.35));
+  c.globalAlpha = 1 - dip * 0.5;
+  shape(c, COLORS.cream, circle(0, 0, 7));
+  shape(c, "#b8453a", (c) => (c.arc(0, 0, 7, Math.PI, TAU), c.closePath()), 1.8);
+  shape(c, INK, circle(0, -1, 1.8), 0);
+  c.restore();
+  if (rod.state === "bite") {
+    const beat = 1 + Math.sin(view.tick * 0.5) * 0.12;
+    text(c, "!", x, y - 32, 34 * beat, COLORS.brass);
+  }
+}
+
+// ---- Overlays ---------------------------------------------------------------
+
+function paintAim(c, view, game) {
+  const { rod } = game.fishing;
+  const cursor = view.cursor;
+  const aiming = rod.state === "aim";
+  if (!aiming && !(cursor && rod.state === "idle")) return;
+  const [x, y] = aiming ? [rod.aimX, rod.aimY] : [cursor.x, cursor.y];
+  const r = 17 + Math.sin(view.tick * 0.14) * 1.5;
+  c.save();
+  c.globalAlpha = aiming ? 0.9 : 0.5;
+  c.setLineDash([5, 6]);
+  c.lineDashOffset = -view.tick * 0.4;
+  line(c, COLORS.cream, 2, (c) => c.arc(x, y, r, 0, 7));
+  c.setLineDash([]);
+  shape(c, COLORS.cream, circle(x, y, 2.4), 0);
+  c.restore();
+}
+
+function paintFlow(c, view, game) {
+  const { works } = game;
+  const dragging = works.things.some((thing) => thing.dragged);
+  c.save();
+  c.globalAlpha = dragging ? 0.6 : 0.2;
+  c.setLineDash([3, 9]);
+  c.lineDashOffset = -view.tick * 0.5;
+  for (const thing of works.things) {
+    const to = nextFor(works, thing);
+    if (to) line(c, COLORS.cream, 2.5, (c) => (c.moveTo(thing.x, thing.y), c.lineTo(to.x, to.y)));
+  }
+  c.setLineDash([]);
+  for (const thing of works.things) {
+    if (!thing.dragged || thing.kind !== "hand") continue;
+    line(c, COLORS.cream, 2, (c) => c.arc(thing.x, thing.y, RULES.reach, 0, 7));
+  }
+  c.restore();
+}
+
+function paintLesson(c, view, game) {
+  const { lesson, works } = game;
+  if (!lesson) return;
+  const hand = find(works, lesson.hand);
+  c.save();
+  c.fillStyle = "rgba(4,16,20,.62)";
+  c.beginPath();
+  c.rect(view.left - 5, view.top - 5, view.right - view.left + 10, view.bottom - view.top + 10);
+  c.arc(hand.x, hand.y, RULES.reach, 0, 7, true);
+  c.fill("evenodd");
+  c.globalAlpha = 0.35;
+  line(c, COLORS.cream, 7, (c) => c.arc(hand.x, hand.y, RULES.reach, 0, 7));
+  c.globalAlpha = 1;
+  const left = 1 - lesson.t / RULES.tape;
+  line(c, COLORS.cream, 7, (c) => c.arc(hand.x, hand.y, RULES.reach, -Math.PI / 2, -Math.PI / 2 + TAU * left));
+  for (const thing of works.things) {
+    if (!inReach(hand, thing)) continue;
+    const handle = handleOf(thing);
+    c.globalAlpha = lesson.open?.target === thing.id ? 1 : 0.5 + 0.3 * Math.sin(view.tick * 0.1);
+    line(c, COLORS.cream, 2.5, (c) => c.arc(handle.x, handle.y, handle.r + 5, 0, 7));
+  }
+  c.restore();
+}
+
+function paintLanterns(c, view, game) {
+  for (const group of readyGroups(game)) {
+    const beat = Math.sin(view.tick * 0.07);
+    for (const thing of group.things) glow(c, thing.x, thing.y, 70, COLORS.lamp, 0.2 + beat * 0.04);
+    const y = group.y + beat * 2;
+    glow(c, group.x, y, 64, COLORS.lamp, 0.55);
+    shape(c, COLORS.lamp, circle(group.x, y, 24), 3);
+    line(c, INK, 4, (c) => (c.moveTo(group.x, y - 11), c.lineTo(group.x, y + 9), c.moveTo(group.x - 8, y + 2), c.lineTo(group.x, y + 10), c.lineTo(group.x + 8, y + 2)));
+  }
+}
+
+function paintFocus(c, view) {
+  const { focus } = view;
+  if (!focus) return;
+  c.save();
+  c.setLineDash([7, 5]);
+  c.lineDashOffset = view.tick * 0.5;
+  line(c, INK, 6, (c) => c.arc(focus.x, focus.y, focus.r + 6, 0, 7));
+  line(c, "#ffffff", 3, (c) => c.arc(focus.x, focus.y, focus.r + 6, 0, 7));
+  c.restore();
+}
+
+function paintCard(c, view) {
+  const { card } = view;
+  if (!card) return;
+  const age = card.age;
+  const pop = age < 14 ? 1 + Math.sin((age / 14) * Math.PI) * 0.14 - (1 - age / 14) ** 2 : 1;
+  c.save();
+  c.globalAlpha = Math.max(0, Math.min(1, (card.until - age) / 18));
+  c.translate(200, 478);
+  c.rotate(-0.03);
+  c.scale(pop, pop);
+  shape(c, "rgba(2,12,16,.4)", box(-96, -57, 198, 126, 10), 0);
+  shape(c, COLORS.cream, box(-100, -64, 200, 126, 10), 2.6);
+  shape(c, null, box(-94, -58, 188, 114, 7), 1.4, "rgba(138,74,64,.6)");
+  c.save();
+  c.translate(0, -17);
+  c.rotate(Math.sin(age * 0.45) * Math.max(0, 0.16 - age * 0.0025));
+  fishFromSide(c, card.kind, card.width);
+  c.restore();
+  const name = FISH[card.kind].name;
+  text(c, name, -86, 31, 17, INK, "left", false);
+  text(c, `${card.cm} cm`, -86, 48, 12, COLORS.red, "left", false);
+  text(c, money(card.price), 86, 37, 23, INK, "right", false);
+  if (card.badge) {
+    c.translate(-70, -60);
+    c.rotate(-0.12);
+    shape(c, COLORS.red, box(-36, -11, 74, 22, 11), 2);
+    text(c, card.badge, 1, 1, 12, COLORS.cream, "center", false);
+  }
+  c.restore();
+}
+
+// ---- Effects ----------------------------------------------------------------
+
+const ring = (view, x, y, size, strength = 0.6, wait = 0) => view.rings.push({ x, y, size, strength, age: -wait });
+function splash(view, x, y, amount, lift = 1) {
+  for (let i = 0; i < amount; i++) {
+    const angle = Math.random() * TAU;
+    const speed = 0.5 + Math.random() * 1.8 * lift;
+    view.drops.push({ x, y, z: 2, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed * 0.7, vz: 1.6 + Math.random() * 2.6 * lift, size: 1.3 + Math.random() * 2.3 });
+  }
+}
+function pop(view, words, x, y, size = 15, color = COLORS.cream) {
+  const near = view.pops.find((one) => one.age < 10 && Math.hypot(one.x - x, one.y - y) < 26);
+  if (near) y = near.y - 15;
+  view.pops.push({ words, x: Math.max(40, Math.min(360, x)), y, size, color, age: 0 });
+  if (view.pops.length > 40) view.pops.shift();
+}
+
+export function feed(view, game) {
+  for (const event of game.events) {
+    const { type, x, y } = event;
+    if (type === "plop") (ring(view, x, y, 46, 0.9), ring(view, x, y, 70, 0.5, 9), splash(view, x, y, 9));
+    else if (type === "clonk") ((view.shake = 3), splash(view, x, y, 4));
+    else if (type === "nibble") ring(view, x, y, 20, 0.6);
+    else if (type === "twitch") (ring(view, x, y, 34, 0.7), splash(view, x, y, 3, 0.6));
+    else if (type === "noticed") ring(view, x, y, 16, 0.3);
+    else if (type === "bite") (ring(view, x, y, 40, 1), ring(view, x, y, 60, 0.7, 6), splash(view, x, y, 8));
+    else if (type === "hooked") ((view.shake = 7), (view.flash = 5), ring(view, x, y, 86, 1), splash(view, x, y, 20, 1.5));
+    else if (type === "run") (ring(view, x, y, 48, 0.8), splash(view, x, y, 6));
+    else if (type === "leap") (splash(view, x, y, 16, 1.5), ring(view, x, y, 56, 0.9));
+    else if (type === "splash" || type === "lifted") ((view.shake = type === "lifted" ? 5 : 3), splash(view, x, y, 12 + event.cm * 0.25, 1.5), ring(view, x, y, 76, 1), ring(view, x, y, 104, 0.6, 8));
+    else if (type === "snapped") ((view.shake = 8), splash(view, x, y, 12, 1.3), pop(view, "slipped off", x, y - 18, 15));
+    else if (type === "missed") pop(view, "gone", x, y - 18, 14);
+    else if (type === "startled") ring(view, x, y, 26, 0.5);
+    else if (type === "caught") view.card = { ...event, age: 0, until: event.first ? 190 : 120, badge: event.first ? "first one" : event.record ? "biggest" : "", width: Math.min(172, 84 + event.cm * 1.25) };
+    else if (type === "sold") pop(view, `+${money(event.amount)}`, x, y, Math.min(24, 13 + event.count * 1.1));
+    else if (type === "stamped") ((view.shake = Math.max(view.shake, event.who === "player" ? 2.5 : 0)), ring(view, x, y, 66, 0.5));
+    else if (type === "tooted") ring(view, x, y, event.count ? 92 : 60, 0.7);
+    else if (type === "ownkey") pop(view, "can't reach its own key", x, y - 42, 13);
+    else if (type === "learned") (ring(view, x, y, 80, 0.8), pop(view, "got it", x, y - 42, 15));
+    else if (type === "ready") ring(view, x, y, 130, 0.9);
+    else if (type === "bought") view.landing = { x, y, in: 50 };
+    else if (type === "sank") {
+      view.shake = 6;
+      for (let i = 0; i < 5; i++) ring(view, x, y, 90 + i * 50, 1 - i * 0.14, i * 10);
+      for (let i = 0; i < 46; i++) view.drops.push({ bubble: true, x: x + (Math.random() - 0.5) * 150, y: y + (Math.random() - 0.5) * 120, wait: Math.random() * 150, size: 2 + Math.random() * 5, life: 60 });
+      pop(view, `×${event.parts}`, x, y, 46, COLORS.lamp);
+    }
+  }
+}
+
+export function tickView(view, game) {
+  view.tick++;
+  const { rod } = game.fishing;
+  view.shake *= 0.82;
+  if (view.flash > 0) view.flash--;
+  for (const one of view.rings) one.age++;
+  view.rings = view.rings.filter((one) => one.age < 60);
+  for (const drop of view.drops) {
+    if (drop.bubble) {
+      if (drop.wait > 0) drop.wait--;
+      else ((drop.life -= 1), (drop.y -= 0.35));
+      continue;
+    }
+    drop.x += drop.vx;
+    drop.y += drop.vy;
+    drop.z += drop.vz;
+    drop.vz -= 0.19;
+  }
+  view.drops = view.drops.filter((drop) => (drop.bubble ? drop.life > 0 : drop.z > 0));
+  for (const one of view.pops) one.age++;
+  view.pops = view.pops.filter((one) => one.age < (one.size > 40 ? 150 : 62));
+  if (view.card) {
+    view.card.age++;
+    if (rod.state === "wait" && view.card.until - view.card.age > 18) view.card.until = view.card.age + 18;
+    if (view.card.age >= view.card.until) view.card = null;
+  }
+  if (view.landing && --view.landing.in <= 0) {
+    splash(view, view.landing.x, view.landing.y, 18, 1.5);
+    ring(view, view.landing.x, view.landing.y, 96, 1);
+    view.landing = null;
+  }
+  // Now and then a bubble brings up what the bottom has earned.
+  if (game.sunk.length && view.tick % 150 === 0) {
+    const works = game.sunk[Math.floor(view.tick / 150) % game.sunk.length];
+    const rate = game.sunk.reduce((sum, one) => sum + one.rate, 0);
+    const x = 70 + ((works.parts * 53 + view.tick * 0.37) % 260);
+    pop(view, `+${money(rate * 2.5)}`, x, 250 + ((view.tick * 0.61) % 190), 14, COLORS.lamp);
+    for (let i = 0; i < 4; i++) view.drops.push({ bubble: true, x: x + Math.random() * 24 - 12, y: 262 + ((view.tick * 0.61) % 190), wait: i * 7, size: 2 + Math.random() * 3, life: 50 });
+  }
+}
+
+export function draw(view, game) {
+  const { c, canvas } = view;
+  const { fishing, works } = game;
+  const { rod } = fishing;
+  const t = view.tick;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalAlpha = 1;
+  c.drawImage(view.backdrop.water, 0, 0);
+  frame(view, c);
+  if (view.shake > 0.3) c.translate(Math.sin(t * 2.1) * view.shake * 0.6, Math.cos(t * 2.7) * view.shake * 0.6);
+  paintSunk(c, view, game);
+  for (const fish of fishing.fish) if (!["fight", "landing"].includes(fish.mode)) fishFromAbove(c, fish, fish.mode === "nibble" || fish.mode === "bite" ? 0.55 : 0.26);
+  paintSurface(c, view);
+  for (const one of view.rings) {
+    if (one.age < 0) continue;
+    const u = one.age / 60;
+    c.globalAlpha = one.strength * (1 - u) ** 1.5 * 0.8;
+    line(c, "#d6efe6", 2.4 * (1 - u) + 0.5, (c) => c.ellipse(one.x, one.y, one.size * (1 - (1 - u) ** 2.4), one.size * 0.86 * (1 - (1 - u) ** 2.4), 0, 0, 7));
+  }
+  c.globalAlpha = 1;
+  paintFlow(c, view, game);
+  for (const good of works.goods) if (!good.wait) minnow(c, good.x, good.y, (good.angle || 0) + Math.sin(t * 0.5 + good.y) * 0.16, good.stamped);
+  const tended = new Map(works.things.map((thing) => [thing.id, isTended(works, thing)]));
+  for (const thing of [...works.things].sort((a, b) => a.y - b.y)) drawThing(c, thing, tended.get(thing.id), t);
+  const caught = fishing.fish.find((fish) => fish.mode === "fight");
+  if (caught) {
+    const up = caught.air > 0 ? Math.sin((caught.air / 34) * Math.PI) : 0;
+    if (up) shape(c, "rgba(2,12,16,.4)", ellipse(caught.x, caught.y, lengthOf(caught) * 0.4, 7), 0);
+    fishFromAbove(c, { ...caught, y: caught.y - up * 34, swim: caught.swim + up * 4 }, 1);
+  }
+  const { water, shore } = view.backdrop;
+  void water;
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(shore, 0, 0, canvas.width, canvas.height);
+  c.restore();
+  for (const thing of works.things) if (thing.kind === "hand" && thing.id !== game.lesson?.hand && !thing.arrive) arm(c, thing, t);
+  paintLanterns(c, view, game);
+  paintAngler(c, view, game);
+  paintAim(c, view, game);
+  paintLine(c, view, game);
+  const landing = fishing.fish.find((fish) => fish.mode === "landing");
+  if (landing) {
+    const u = Math.min(1, rod.t / 34);
+    c.save();
+    c.translate(landing.fromX + (HOME.x - 4 - landing.fromX) * u, landing.fromY + (HOME.y + 44 - landing.fromY) * u - Math.sin(u * Math.PI) * 96);
+    c.rotate(Math.sin(rod.t * 0.55) * 0.5 - 0.4);
+    fishFromSide(c, landing.kind, lengthOf(landing) * 1.25);
+    c.restore();
+  }
+  for (const drop of view.drops) {
+    if (drop.bubble) {
+      if (drop.wait > 0) continue;
+      c.globalAlpha = Math.min(0.7, drop.life / 30);
+      line(c, COLORS.lamp, 1.5, (c) => c.arc(drop.x, drop.y, drop.size, 0, 7));
+    } else {
+      c.globalAlpha = 0.9;
+      c.fillStyle = "#d6efe6";
+      c.beginPath();
+      c.arc(drop.x, drop.y - drop.z, drop.size, 0, 7);
+      c.fill();
+    }
+  }
+  c.globalAlpha = 1;
+  paintLesson(c, view, game);
+  const { lesson } = game;
+  if (lesson) {
+    // While being taught, the glove rides on the player's finger.
+    const hand = find(works, lesson.hand);
+    arm(c, view.finger && lesson.started ? { ...hand, hx: view.finger.x, hy: view.finger.y, gripping: lesson.open, tape: {}, spring: 1 } : hand, t);
+  }
+  paintFocus(c, view);
+  for (const one of view.pops) {
+    const long = one.size > 40 ? 150 : 62;
+    const u = one.age / long;
+    c.globalAlpha = Math.min(1, (1 - u) * 2.4);
+    const size = one.size * (one.age < 8 ? 0.6 + one.age * 0.06 : 1.02);
+    text(c, one.words, one.x, one.y - 34 * (1 - (1 - u) ** 2), size, one.color);
+  }
+  c.globalAlpha = 1;
+  paintCard(c, view);
+  if (view.flash) {
+    c.fillStyle = `rgba(243,230,200,${view.flash * 0.035})`;
+    c.fillRect(view.left, view.top, view.right - view.left, view.bottom - view.top);
+  }
+}
