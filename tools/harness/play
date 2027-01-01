@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+// The game's playtest harness. The game-playtest skill defines the contract.
+//   play start [--seed N] [--size 390x844] | do STEP... | state | goto NAME | stop
+//   play sim --bot NAME --runs N [--seed N]
+// Actions: press (at the aim point), circle (press and circle around it), work,
+// left, right, up, down, next, shop, journal, back, confirm.
+// Back-to-back press or circle steps keep the finger down and glide between aims.
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../..");
+const dir = join(root, "playtest");
+const sessionFile = join(dir, "session.json");
+const [command, ...args] = process.argv.slice(2);
+const option = (name, fallback) => {
+  const at = args.indexOf(`--${name}`);
+  return at === -1 ? fallback : args[at + 1];
+};
+const fail = (message) => {
+  console.error(message);
+  process.exit(1);
+};
+const session = () => (existsSync(sessionFile) ? JSON.parse(readFileSync(sessionFile, "utf8")) : null);
+
+async function ask(path, body, timeout = 90000) {
+  const live = session();
+  if (!live) fail("No session. Run: tools/harness/play start");
+  try {
+    const response = await fetch(`http://127.0.0.1:${live.port}/${path}`, {
+      method: "POST",
+      body: JSON.stringify(body ?? {}),
+      signal: AbortSignal.timeout(timeout),
+    });
+    return await response.json();
+  } catch (error) {
+    fail(`The session didn't answer (${error.name}). Run: tools/harness/play stop, then start again.`);
+  }
+}
+function report(reply) {
+  if (reply.output) console.log(reply.output);
+  if (reply.errors?.length) fail(`The game reported errors:\n${reply.errors.join("\n")}`);
+}
+async function stop() {
+  const live = session();
+  if (!live) return;
+  try {
+    await fetch(`http://127.0.0.1:${live.port}/stop`, { method: "POST", body: "{}", signal: AbortSignal.timeout(5000) });
+  } catch {
+    // It's gone already.
+  }
+  rmSync(sessionFile, { force: true });
+}
+
+if (command === "start") {
+  await stop();
+  mkdirSync(join(dir, "shots"), { recursive: true });
+  const log = openSync(join(dir, "daemon.log"), "w");
+  spawn(process.execPath, [join(here, "daemon.mjs"), option("seed", "1"), option("size", "390x844")], {
+    cwd: root,
+    detached: true,
+    windowsHide: true,
+    stdio: ["ignore", log, log],
+  }).unref();
+  const until = Date.now() + 30000;
+  while (!session()) {
+    if (Date.now() > until) fail("Didn't start within 30 seconds:\n" + readFileSync(join(dir, "daemon.log"), "utf8"));
+    await new Promise((done) => setTimeout(done, 60));
+  }
+  const reply = await ask("state");
+  if (reply.errors?.length) report({ errors: reply.errors });
+  console.log("ready");
+} else if (command === "do") {
+  if (!args.length) fail("Give at least one step, such as press:10 or shot.");
+  report(await ask("do", { steps: args }));
+} else if (command === "state") {
+  report(await ask("state"));
+} else if (command === "goto") {
+  report(await ask("goto", { name: args[0] }));
+} else if (command === "stop") {
+  await stop();
+  console.log("stopped");
+} else if (command === "sim") {
+  const { simulate } = await import("./sim.mjs");
+  console.log(JSON.stringify(await simulate({ bot: option("bot", "steady"), runs: Number(option("runs", 5)), seed: Number(option("seed", 1)) }), null, 2));
+} else {
+  fail("Usage: play start | do STEP... | state | goto NAME | stop | sim --bot NAME --runs N");
+}

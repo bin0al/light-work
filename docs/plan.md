@@ -10,10 +10,10 @@ Question it answers: can Claude play this game without help?
 
 Checks:
 
-- [ ] `tools/harness/play start`, `do` and `stop` work on the smallest scene
-- [ ] A screenshot shows the real scene, not a blank frame
-- [ ] The same seed and steps give the same `state` twice
-- [ ] An error in the game makes the command fail and prints the error
+- [x] `tools/harness/play start`, `do` and `stop` work on the smallest scene
+- [x] A screenshot shows the real scene, not a blank frame
+- [x] The same seed and steps give the same `state` twice
+- [x] An error in the game makes the command fail and prints the error
 - [ ] The live page loads with no failed requests or console errors
 
 State: scaffolded.
