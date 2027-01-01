@@ -14,14 +14,16 @@ export const RULES = {
   flownPer: 70, // every this far flown adds a minnow's price again
   throw: [70, 340], // the shortest and longest throw
   catch: 64, // how near a throw has to land to be caught
+  fits: 55, // how far off its old place a contraption can be for a hand to teach it by itself
   carry: 44, // how far a drawer or a stylus has to be pulled before letting go counts
   savor: 5400, // ticks a finished works is left afloat before a hand may sink it
   // The nth works to sink makes the tackle box this many times dearer. Works have
   // to keep getting bigger to stay ahead of it.
   priceStep: (n) => 5.5 + 0.5 * n,
-  // A works that was bought or copied whole has been built before. It makes things dearer by
-  // at most this much for each of its parts, so hands repeating a big one never grind to a halt.
-  repeat: 0.95,
+  // A works that was bought or copied whole has been built before. It makes things dearer only
+  // until the next one costs this many seconds of what the sunken works earn, so hands that
+  // repeat one settle into a steady pace, whatever its size, and never run away with it.
+  pace: 120,
   most: 1e250, // numbers stop here, well short of where a computer loses count
 };
 

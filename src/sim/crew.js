@@ -19,7 +19,7 @@ const promised = (game) => game.works.things.flatMap(({ lap }) => (lap ? lap.par
 // Either the pond holds no more things, or there's nowhere wide enough.
 function tooFull(game, parts) {
   const left = roomLeft(game) - promised(game).length;
-  return parts <= left ? "no open water" : left > 0 ? `only ${left} more will float` : "nothing more will float";
+  return parts <= left ? "no gap big enough" : left > 0 ? `only ${left} more will float` : "nothing more will float";
 }
 
 // Looking for room takes a while, so a pond found full isn't searched again until it changes.
@@ -102,6 +102,8 @@ function suits(works, hand, { needs, of }, who) {
       const owner = thing.owner && find(works, thing.owner);
       if (thing === hand || spokenFor(works, thing, hand, who) || thing.kind !== need.kind || owner?.tape || Object.values(ids).includes(thing.id) || !inReach(hand, thing)) continue;
       const gap = distance(hand.x + need.x, hand.y + need.y, thing.x, thing.y);
+      // A hand only teaches what stands where it stood. A blank hand put somewhere new is being saved for something.
+      if (who !== "player" && gap > RULES.fits) continue;
       if (!best || gap < best.gap) best = { thing, gap };
     }
     if (!best) return null;
@@ -164,7 +166,7 @@ function trace(works, x, y, self) {
 }
 // The player's pen says what to copy. A hand's goes on copying that, even once it has sunk.
 function dittoPlan(game, ditto, who, x, y) {
-  const parts = (who === "player" && trace(game.works, x, y, ditto)) || ditto.pattern;
+  const parts = who === "player" ? trace(game.works, x, y, ditto) : ditto.pattern;
   if (!parts) return { why: "nothing there to copy" };
   const price = setPrice(game, parts);
   const laid = search(game, ditto, parts, { x, y });

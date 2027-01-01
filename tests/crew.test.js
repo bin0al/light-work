@@ -402,17 +402,26 @@ test("a full pond says how much more will float", () => {
   assert.equal(box.note, "only 3 more will float");
 });
 
-test("repeating a big works makes things dearer by less than it earns, and repeating a small one doesn't", () => {
-  const dearer = (parts, again) => {
-    const game = checkpoint("start", 1);
-    game.sunk = Array.from({ length: 12 }, () => ({ parts, ...(again && { again }) }));
-    const now = priceFor(game, "mill", 0);
-    game.sunk.push({ parts, ...(again && { again }) });
-    return priceFor(game, "mill", 0) / now;
-  };
-  assert.ok(dearer(10, true) < 10 && dearer(8, true) < 8);
-  assert.ok(dearer(5, true) > 5 && dearer(3, true) > 3);
-  assert.ok(dearer(10) > 10, "a new one is as dear as ever");
+test("however often a works is repeated, the next copy costs about two minutes of what has sunk", () => {
+  const game = yard();
+  const first = readyGroups(game)[0];
+  const parts = structuredClone(first.things);
+  sink(game, first);
+  const fresh = priceFor(game, "mill", 0);
+  for (let n = 0; n < 15; n++) {
+    game.works.things.push(...structuredClone(parts).map((part) => ({ ...part, set: 999 })));
+    rest(game, 10);
+    sink(game, readyGroups(game)[0]);
+  }
+  const wait = setPrice(game, parts) / sunkRate(game);
+  assert.ok(wait > 100 && wait < 140, `${wait} seconds`);
+  assert.ok(priceFor(game, "mill", 0) > fresh * 1000, "and it does get dearer");
+  // One the player put together by hand still costs the full step.
+  const before = priceFor(game, "mill", 0);
+  game.works.things.push(...structuredClone(parts));
+  rest(game, 10);
+  sink(game, readyGroups(game)[0]);
+  assert.ok(priceFor(game, "mill", 0) / before > 10);
 });
 
 test("a hand goes to the lamp that has waited longest, not the nearest", () => {
@@ -428,7 +437,7 @@ test("a hand goes to the lamp that has waited longest, not the nearest", () => {
 
 test("a pond that has sunk thousands of works still counts", () => {
   const game = yard();
-  for (let i = 0; i < 3000; i++) game.sunk.push({ ...game.sunk[0], things: [], again: true, parts: 24, t: 0 });
+  for (let i = 0; i < 3000; i++) game.sunk.push({ ...game.sunk[0], things: [], parts: 24, t: 0 });
   game.money = 1e299;
   sink(game, readyGroups(game)[0]);
   rest(game, 300);
@@ -455,4 +464,16 @@ test("the pen copies the hand along with what it works, wherever each of them ca
   const [copied] = carry(game, ditto, mill).filter((event) => event.type === "dittoed");
   assert.equal(copied?.parts, 2, ditto.note);
   assert.equal(of(game, "hand").filter((hand) => hand.tape).length, 2, "lesson and all");
+});
+
+test("letting the pen go over bare water copies nothing, even after it has copied something", () => {
+  const game = yard();
+  const [ditto] = of(game, "ditto");
+  const [hand] = of(game, "hand").filter((one) => !one.tape);
+  assert.ok(carry(game, ditto, hand).some((event) => event.type === "dittoed"));
+  rest(game, 60);
+  const count = game.works.things.length;
+  carry(game, ditto, { x: 60, y: 130 });
+  assert.equal(game.works.things.length, count);
+  assert.equal(ditto.note, "nothing there to copy");
 });

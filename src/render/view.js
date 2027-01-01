@@ -505,7 +505,8 @@ function paintTool(c, view, game, thing) {
       words ||= money(partPrice(game, plan.parts, plan.next));
     }
   } else if (thing.kind === "ditto" && thing.pattern) words ||= money(setPrice(game, thing.pattern));
-  if (words) view.notes.push({ words, x: inside(words, thing.x, 12), y: thing.y + 41 });
+  // Said out loud a moment ago, it isn't written underneath as well.
+  if (words && !view.pops.some((one) => one.words === words && Math.hypot(one.x - thing.x, one.y - thing.y) < 120)) view.notes.push({ words, x: inside(words, thing.x, 12), y: thing.y + 41 });
 }
 
 // How far under the player has pushed a thing's works, from 0 to 1.

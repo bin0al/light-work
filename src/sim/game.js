@@ -48,7 +48,7 @@ export const sunkRate = (game) => game.sunk.reduce((sum, works) => sum + works.r
 export const multiplierOf = (game) => Math.min(RULES.most, game.sunk.reduce((product, works) => product * works.parts, 1));
 
 // How many times dearer everything got when this works sank.
-const stepOf = ({ again, parts }, i) => (again ? Math.min(RULES.priceStep(i + 1), Math.max(RULES.priceStep(0), parts * RULES.repeat)) : RULES.priceStep(i + 1));
+const stepOf = ({ step }, i) => step ?? RULES.priceStep(i + 1);
 export function priceFor(game, kind, already = game.works.things.filter((thing) => thing.kind === kind).length) {
   const { price, growth } = THINGS[kind];
   return Math.ceil(price * growth ** already * Math.min(RULES.most, game.sunk.reduce((total, works, i) => total * stepOf(works, i), 1)));
@@ -186,10 +186,15 @@ export function sink(game, group, by = "player") {
     x: group.x,
     y: group.y,
     t: 0,
-    ...(group.things.every((thing) => thing.set) && { again: true }),
     links: paths,
     things: group.things.map(({ id, kind, x, y, tape, aim }) => ({ id, kind, x: x - group.x, y: y - group.y, ...(tape && { tape }), ...(aim && { aim }) })),
   });
+  if (group.things.every((thing) => thing.set)) {
+    const seen = {};
+    const before = { sunk: game.sunk.slice(0, -1) };
+    const again = group.things.reduce((sum, { kind }) => sum + priceFor(before, kind, (seen[kind] = (seen[kind] ?? -1) + 1)), 0);
+    game.sunk.at(-1).step = Math.max(1, Math.min(RULES.priceStep(game.sunk.length), (sunkRate(game) * RULES.pace) / again));
+  }
   // Older works keep their shape but not their recordings, which keeps the save small.
   for (const old of game.sunk.slice(0, -6)) for (const thing of old.things) delete thing.tape;
   game.works.multiplier = multiplierOf(game);

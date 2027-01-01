@@ -173,7 +173,11 @@ function hintFor(ui, game, keyboard, finger) {
   if (has("box") && !has("box").owner && !tips.pulled) return keyboard ? "Hold Space on the drawer, arrows aim, let go." : "Pull the drawer out and let go over open water.";
   if (has("school")?.note?.startsWith("no idle")) return "A blank hand learns beside the kind of thing another hand knows.";
   if (has("school") && !has("school").owner && !tips.rung && hands.some((hand) => !hand.tape)) return keyboard ? "Hold Space on the bell. Blank hands are listening." : "Swing the bell. Blank hands are listening.";
-  if (has("ditto") && !has("ditto").owner && !tips.dittoed) return keyboard ? "Hold Space on the pen, arrows aim, let go over a works." : "Drag the pen onto a works and let go.";
+  if (["box", "ditto"].some((kind) => has(kind)?.note === "no gap big enough") && (tips.gapSaid || 0) < 1800) {
+    tips.gapSaid = (tips.gapSaid || 0) + 1;
+    return "It needs a wider gap. Move something over.";
+  }
+  if (has("ditto") && !has("ditto").owner && !tips.dittoed && readyGroups(game).length) return keyboard ? "Hold Space on the pen, arrows aim, let go over a works." : "Drag the pen onto a works and let go.";
   // Said for a while, then dropped. It's an idea, not an instruction.
   if (!tips.lamp && (tips.lampSaid || 0) < 1200 && game.sunk.length && readyGroups(game).some(({ lamp }) => hands.some((hand) => !hand.tape && Math.hypot(hand.x - lamp.x, hand.y - lamp.y) <= RULES.lampReach))) {
     tips.lampSaid = (tips.lampSaid || 0) + 1;
