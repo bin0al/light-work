@@ -16,6 +16,12 @@ const short = (game, price) => `${money(Math.ceil(price - game.money))} short`;
 // Water promised to pieces that are still to come.
 const promised = (game) => game.works.things.flatMap(({ lap }) => (lap ? lap.parts.slice(lap.next) : []));
 
+// Either the pond holds no more things, or there's nowhere wide enough.
+function tooFull(game, parts) {
+  const left = roomLeft(game) - promised(game).length;
+  return parts <= left ? "no open water" : left > 0 ? `only ${left} more will float` : "nothing more will float";
+}
+
 // Looking for room takes a while, so a pond found full isn't searched again until it changes.
 function search(game, tool, parts, near) {
   const taken = promised(game);
@@ -34,7 +40,7 @@ function newLap(game, box, near) {
   if (!game.sunk.length) return { why: "nothing has sunk yet" };
   const old = game.sunk.findLast((works) => works.things.length <= roomLeft(game) - promised(game).length);
   const laid = old && search(game, box, old.things.toSorted((a, b) => a.id - b.id), near);
-  return laid ? { lap: { parts: laid.map(({ id, kind, x, y }) => ({ id, kind, x, y })), next: 0, set: game.works.nextId } } : { why: "no room" };
+  return laid ? { lap: { parts: laid.map(({ id, kind, x, y }) => ({ id, kind, x, y })), next: 0, set: game.works.nextId } } : { why: tooFull(game, game.sunk.at(-1).things.length) };
 }
 function orderBox(game, box, { who, x, y }) {
   const { lap, why } = box.lap ? { lap: box.lap } : newLap(game, box, { x, y });
@@ -43,7 +49,7 @@ function orderBox(game, box, { who, x, y }) {
   const price = partPrice(game, lap.parts, lap.next);
   const needed = who === "player" || lap.next ? price : setPrice(game, lap.parts);
   if (game.money < needed) return short(game, needed);
-  if (!roomLeft(game)) return "no room";
+  if (!roomLeft(game)) return tooFull(game, 1);
   const part = lap.parts[lap.next];
   const thing = deliver(game, part.kind, part.x, part.y, price, game.events);
   // It knows which old part it stands in for, so the night school can tell what to teach it.
@@ -70,28 +76,31 @@ function lessons(game) {
   for (const old of game.sunk.toReversed()) for (const hand of old.things) add(hand, old.things);
   return list;
 }
-// A piece of a works that's been ordered waits for its own hand. Once that hand has learned,
-// or if the player is ringing, anybody may have it.
-const spokenFor = (works, thing, who) => Boolean(thing.was) && (who !== "player" || works.things.some((hand) => hand.kind === "hand" && hand !== thing && hand.set === thing.set && !hand.tape));
+const onOrder = (works, set) => works.things.some(({ lap }) => lap?.set === set);
+// A piece of a works that was ordered waits for the works' own hands. Once they've learned, anybody
+// may have it. The player doesn't have to wait for the rest of an order, but a hand does.
+const spokenFor = (works, thing, hand, who) =>
+  Boolean(thing.was) && thing.set !== hand.set && ((who !== "player" && onOrder(works, thing.set)) || works.things.some((other) => other.kind === "hand" && other !== thing && other.set === thing.set && !other.tape));
 // Gives every touch of a lesson the matching thing here, or nothing if one is missing or taken.
 function suits(works, hand, { needs, of }, who) {
   const ids = {};
   if (hand.was) {
-    // Made from a works that sank: only its own old lesson will do, and only once everything in it is here.
-    if (of !== hand.was) return null;
-    for (const need of needs) {
+    // Made from a works that sank: its own old lesson comes first, once everything in it is here.
+    const own = of === hand.was && needs.every((need) => {
       const thing = works.things.find((one) => one.was === need.id && one.set === hand.set);
-      if (!thing || !inReach(hand, thing)) return null;
-      ids[need.id] = thing.id;
-    }
-    return { ids, off: 0 };
+      if (thing && inReach(hand, thing)) ids[need.id] = thing.id;
+      return ids[need.id];
+    });
+    if (own) return { ids, off: -1000 };
+    if (who !== "player" && onOrder(works, hand.set)) return null;
+    for (const id of Object.keys(ids)) delete ids[id];
   }
   let off = 0;
   for (const need of needs) {
     let best = null;
     for (const thing of works.things) {
       const owner = thing.owner && find(works, thing.owner);
-      if (thing === hand || spokenFor(works, thing, who) || thing.kind !== need.kind || owner?.tape || Object.values(ids).includes(thing.id) || !inReach(hand, thing)) continue;
+      if (thing === hand || spokenFor(works, thing, hand, who) || thing.kind !== need.kind || owner?.tape || Object.values(ids).includes(thing.id) || !inReach(hand, thing)) continue;
       const gap = distance(hand.x + need.x, hand.y + need.y, thing.x, thing.y);
       if (!best || gap < best.gap) best = { thing, gap };
     }
@@ -132,7 +141,7 @@ function ringSchool(game, school, { who }) {
 function missing(works, blank, known, who) {
   if (!known.length) return "no lessons yet";
   const lacks = blank.flatMap((hand) => known.map(({ needs }) => {
-    const near = works.things.filter((thing) => thing !== hand && !spokenFor(works, thing, who) && !find(works, thing.owner)?.tape && inReach(hand, thing)).map((thing) => thing.kind);
+    const near = works.things.filter((thing) => thing !== hand && !spokenFor(works, thing, hand, who) && !find(works, thing.owner)?.tape && inReach(hand, thing)).map((thing) => thing.kind);
     return needs.map((need) => need.kind).filter((kind) => !near.includes(kind) || !near.splice(near.indexOf(kind), 1));
   }));
   const [kind] = lacks.sort((a, b) => a.length - b.length)[0];
@@ -157,7 +166,7 @@ function dittoPlan(game, ditto, who, x, y) {
   if (!parts) return { why: "nothing there to copy" };
   const price = setPrice(game, parts);
   const laid = search(game, ditto, parts, { x, y });
-  return { parts, price, laid, why: laid ? (game.money < price ? short(game, price) : "") : "no room" };
+  return { parts, price, laid, why: laid ? (game.money < price ? short(game, price) : "") : tooFull(game, parts.length) };
 }
 function orderDitto(game, ditto, { who, x, y }) {
   const { parts, laid, why } = dittoPlan(game, ditto, who, x, y);
@@ -222,9 +231,10 @@ export function tickLampHands(game) {
     if (!touch) continue;
     const pushing = game.push?.by === hand.id;
     if (!pushing) {
-      // The nearest to where it was shown one.
+      // Whichever has waited long enough, or soonest will have. Then the nearest to where it was shown one.
+      const wait = (group) => Math.max(0, RULES.savor - (game.tick - group.since));
       const gap = (group) => distance(hand.x + touch.at[0], hand.y + touch.at[1], group.lamp.x, group.lamp.y);
-      const [group] = ready.filter((one) => !one.kept && distance(hand.x, hand.y, one.lamp.x, one.lamp.y) <= RULES.lampReach).sort((a, b) => gap(a) - gap(b));
+      const [group] = ready.filter((one) => !one.kept && distance(hand.x, hand.y, one.lamp.x, one.lamp.y) <= RULES.lampReach).sort((a, b) => wait(a) - wait(b) || gap(a) - gap(b));
       hand.lamp = group ? { ...group.lamp, key: group.key } : null;
     }
     const group = hand.onLamp && ready.find((one) => one.key === hand.onLamp.key);

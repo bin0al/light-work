@@ -3,14 +3,14 @@
 // hand can still reach what it was shown and every minnow still finds its way. Beside other
 // works it prefers a spot where nobody's minnows go astray, if there is one.
 import { RULES } from "../data/things.js";
-import { apart, createWorks, handleOf, links, POND } from "./works.js";
+import { apart, createWorks, handleOf, holdsLamps, links, POND } from "./works.js";
 import { clamp, distance } from "./rng.js";
 
 const STEP = 6;
 const WIDE = Math.floor((POND.right - POND.left) / STEP) + 1;
 const HIGH = Math.floor((POND.bottom - POND.top) / STEP) + 1;
 const BEND = 78; // how far a part may shift from its place
-const TRIES = [80, 6]; // how many spots to look at for one that leaves every path alone, whole and bent
+const TRIES = [240, 10]; // how many spots to look at for a good one, whole and bent
 const cell = (x, y) => {
   const [i, j] = [Math.round((x - POND.left) / STEP), Math.round((y - POND.top) / STEP)];
   return i < 0 || j < 0 || i >= WIDE || j >= HIGH ? -1 : j * WIDE + i;
@@ -37,25 +37,30 @@ function paths(parts) {
   works.things = parts.map((part) => ({ ...part }));
   return links(works).map(({ from, to }) => `${from.id}>${to.id}`).sort().join();
 }
-// Whether a works laid here and everything already around it would keep their minnows to themselves.
-function keepsPaths(works, taken) {
+// How good a place is, up to 3. Above all, this works and everything around it should keep their
+// minnows to themselves. Then, a hand that holds lamps should be able to get at it.
+const BEST = 3;
+function judge(works, taken) {
   const here = [...works.things.map((thing) => ({ ...thing, ...thing.glide })), ...taken.map((part, n) => ({ ...part, id: `t${n}` }))];
   const before = paths(here);
+  const keepers = holdsLamps(works);
   return (laid) => {
     const fresh = laid.map((part, n) => ({ ...part, id: `n${n}` }));
-    return paths([...here, ...fresh]) === [before, paths(fresh)].filter(Boolean).join().split(",").sort().join();
+    const apart = paths([...here, ...fresh]) === [before, paths(fresh)].filter(Boolean).join().split(",").sort().join();
+    const [x, y] = ["x", "y"].map((axis) => laid.reduce((sum, part) => sum + part[axis], 0) / laid.length);
+    return (apart ? 2 : 0) + (!keepers.length || keepers.some((hand) => distance(x, y, hand.x, hand.y) < RULES.lampReach) ? 1 : 0);
   };
 }
-// The first of these that keeps every path as it was, or else simply the first.
-function pick(list, tries, fine) {
-  let first = null;
+// The best of these, and the first of equals.
+function pick(list, tries, score) {
+  let best = { laid: null, good: -1 };
   let n = 0;
   for (const laid of list) {
-    if (fine(laid)) return laid;
-    first ||= laid;
-    if (++n >= tries) break;
+    const good = score(laid);
+    if (good > best.good) best = { laid, good };
+    if (good === BEST || ++n >= tries) break;
   }
-  return first;
+  return best;
 }
 
 // `parts` are measured from their middle. Returns them with their places on the pond, or null.
@@ -80,12 +85,12 @@ export function layOut(works, parts, near, taken = []) {
   };
   // The map is a little coarse, so a place it likes is measured properly.
   const clear = (kind, x, y) => others.every((other) => apart({ kind, x, y }, other));
-  const fine = keepsPaths(works, taken);
+  const score = judge(works, taken);
   const whole = function* () {
     for (const [x, y] of spots(STEP)) if (parts.every((part) => isOpen(part.kind, x + part.x, y + part.y)) && parts.every((part) => clear(part.kind, x + part.x, y + part.y))) yield place(x, y);
   };
-  const asItIs = pick(whole(), TRIES[0], fine);
-  if (asItIs && fine(asItIs)) return asItIs;
+  const asItIs = pick(whole(), TRIES[0], score);
+  if (asItIs.good === BEST) return asItIs.laid;
 
   const needs = ties(parts);
   const wanted = paths(parts);
@@ -110,6 +115,6 @@ export function layOut(works, parts, near, taken = []) {
       if (done && paths(laid) === wanted) yield [...laid];
     }
   };
-  const other = pick(bent(), TRIES[1], fine);
-  return other && (fine(other) || !asItIs) ? other : asItIs;
+  const other = pick(bent(), TRIES[1], score);
+  return (other.good > asItIs.good ? other : asItIs).laid;
 }

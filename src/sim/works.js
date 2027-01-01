@@ -504,11 +504,12 @@ export function groups(works) {
   }));
 }
 
+export const holdsLamps = (works) => works.things.filter((thing) => thing.tape?.up && thing.tape.touches.some((touch) => touch.target === "lamp"));
 // Where a finished group's lamp floats: as near its middle as it can be without covering a
 // handle, and rather on the side where a hand that holds lamps can get at it.
 export function lampFor(works, group, lamps = []) {
   let best = null;
-  const keepers = works.things.filter((thing) => thing.tape?.up && thing.tape.touches.some((touch) => touch.target === "lamp"));
+  const keepers = holdsLamps(works);
   for (let y = POND.top - 10; y <= POND.bottom + 30; y += 8) {
     for (let x = POND.left - 10; x <= POND.right + 10; x += 8) {
       const clear = works.things.every((thing) => {
