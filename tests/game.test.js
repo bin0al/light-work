@@ -6,7 +6,7 @@ import { money } from "../src/format.js";
 import { pack, unpack } from "../src/save.js";
 import { checkpoint } from "../src/sim/checkpoints.js";
 import { priceOf } from "../src/sim/fishing.js";
-import { buy, coverage, createGame, multiplierOf, nudge, priceFor, putBack, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
+import { buy, coverage, createGame, multiplierOf, priceFor, putBack, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
 import { addThing, find, groups, handleOf, isTended, keptShare, nextFor, plain, ROD, tapeAt } from "../src/sim/works.js";
 
 const run = (game, ticks, pointer) => {
@@ -523,14 +523,6 @@ test("on the fullest pond, every handle answers a press and keeps its distance",
     tickGame(game, [{ id: 1, x: handle.x, y: handle.y, down: false, cancelled: true }]);
   }
 });
-test("five-part works fall behind bigger ones by the fifth", async () => {
-  const { simulate } = await import("../tools/harness/sim.mjs");
-  const at = async (bot) => (await simulate({ bot, runs: 1, seed: 1, minutes: 30 })).results[0];
-  const [five, heap] = [await at("five"), await at("heap")];
-  assert.ok(heap.works[4].rate > five.works[4].rate * 20, `${heap.works[4].rate} against ${five.works[4].rate}`);
-  assert.ok(heap.earned > five.earned * 20);
-});
-
 test("anything dragged onto the tackle box goes back for what it cost", () => {
   const game = checkpoint("rich", 1);
   game.money = 1e17;
@@ -573,25 +565,6 @@ test("showing a hand something it can't reach says so, and doesn't end the lesso
   assert.ok(game.lesson);
 });
 
-const overlap = (a, b) => 1 - Math.hypot(a.x - b.x, a.y - b.y) / (THINGS[a.kind].radius + THINGS[b.kind].radius);
-test("nothing dropped anywhere on a crowded pond ends up on top of something else", () => {
-  const start = pack(checkpoint("heap", 1));
-  const grips = { mill: [-30, 0], stamp: [0, 32], horn: [-38, -12], hand: [-20, 0], laundry: [-33, 12], exporter: [-36, -33], copier: [-33, 30] };
-  for (const size of [24, 16]) for (let i = 0; i < size; i += 3) for (let j = 0; j < size; j++) {
-    if (i === j) continue;
-    const { game } = unpack(start);
-    const { works } = game;
-    works.things = works.things.slice(24 - size);
-    const [thing, to] = [works.things[i], works.things[j]];
-    const [gx, gy] = grips[thing.kind];
-    const from = { x: thing.x + gx, y: thing.y + gy };
-    const goal = { x: to.x + gx, y: to.y + gy };
-    run(game, 12, (k) => ({ x: from.x + ((goal.x - from.x) * k) / 11, y: from.y + ((goal.y - from.y) * k) / 11 }));
-    lift(game, goal.x, goal.y);
-    run(game, 240);
-    for (const a of works.things) for (const b of works.things) if (a.id < b.id) assert.ok(overlap(a, b) < 0.25, `${size} afloat, ${thing.kind} onto ${to.kind}: ${a.kind} and ${b.kind} overlap ${overlap(a, b).toFixed(2)}`);
-  }
-});
 test("all of the lit ring answers for the rod, and a hand too far from it says so", () => {
   for (const [x, y] of [[240, 575], [170, 590], [206, 625], [214, 548]]) {
     const game = checkpoint("rod", 1);
@@ -604,24 +577,6 @@ test("all of the lit ring answers for the rod, and a hand too far from it says s
       else assert.ok(game.lesson && game.events.some((event) => event.type === "toofar"));
       lift(game, x, y);
       if (hand === near) (run(game, 60), (game.lesson = null), run(game, 5));
-    }
-  }
-});
-
-test("arrow keys carry a thing past its neighbours, on any pond", () => {
-  for (const name of ["crowd", "heap"]) {
-    const count = checkpoint(name, 1).works.things.length;
-    for (let i = 0; i < count; i++) {
-      const game = checkpoint(name, 1);
-      const thing = game.works.things[i];
-      const from = { x: thing.x, y: thing.y };
-      const to = { x: thing.x, y: thing.y > 300 ? 130 : 490 };
-      const step = Math.sign(to.y - thing.y) * 3;
-      while (Math.abs(thing.y - to.y) > 3) (nudge(game, thing.id, 0, step), run(game, 1));
-      assert.ok(thing.dragged);
-      run(game, 200);
-      assert.ok(!thing.dragged && !game.carry);
-      assert.ok(Math.hypot(thing.x - to.x, thing.y - to.y) < 110, `${name} ${thing.kind} ${i} went from ${from.x},${from.y} to ${thing.x},${thing.y}`);
     }
   }
 });

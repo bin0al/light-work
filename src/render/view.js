@@ -679,7 +679,8 @@ export function draw(view, game) {
     c.save();
     c.globalAlpha = 1 - share * 0.45;
     c.translate(thing.x, thing.y + share * 7);
-    c.scale(1 - share * 0.09, 1 - share * 0.09);
+    const size = 1 - share * 0.09 + (thing.lifting || 0) * 0.1;
+    c.scale(size, size);
     c.translate(-thing.x, -thing.y);
     drawThing(c, thing, tended.get(thing.id), t);
     c.restore();
@@ -708,6 +709,7 @@ export function draw(view, game) {
     c.save();
     c.translate(thing.x, thing.y);
     if (thing.boxed) c.scale(0.6, 0.6);
+    else if (thing.lifting) c.scale(1.1, 1.1);
     c.translate(-thing.x, -thing.y);
     drawThing(c, thing, tended.get(thing.id), t);
     c.restore();

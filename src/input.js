@@ -19,6 +19,7 @@ export function createInput(canvas, view, hooks) {
     event.preventDefault();
     hooks.wake();
     input.keyboard = false;
+    input.finger = event.pointerType === "touch";
     input.focus = null;
     try {
       canvas.setPointerCapture(event.pointerId);
@@ -26,7 +27,7 @@ export function createInput(canvas, view, hooks) {
       // The pointer is already gone, which is fine.
     }
     // Each press gets its own id, so lifting and pressing again between two ticks still counts as two.
-    input.touches.push({ id: `press${input.presses++}`, pointer: event.pointerId, ...place(event), fresh: true });
+    input.touches.push({ id: `press${input.presses++}`, pointer: event.pointerId, by: event.pointerType, ...place(event), fresh: true });
   });
   const current = (event) => input.touches.findLast((touch) => touch.pointer === event.pointerId && !touch.ended);
   canvas.addEventListener("pointermove", (event) => {
@@ -110,7 +111,7 @@ export function readPointers(input, game) {
   for (const touch of input.touches) {
     const down = touch.fresh || !touch.ended;
     touch.fresh = false;
-    pointers.push({ id: touch.id, x: touch.x, y: touch.y, down, cancelled: touch.cancelled });
+    pointers.push({ id: touch.id, x: touch.x, y: touch.y, down, by: touch.by, cancelled: touch.cancelled });
     touch.done = !down;
   }
   input.touches = input.touches.filter((touch) => !touch.done);

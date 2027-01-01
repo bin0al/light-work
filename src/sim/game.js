@@ -1,5 +1,5 @@
 // The whole game state and its one entry point, tickGame(game, pointers).
-// A pointer is { id, x, y, down }: a finger, the mouse, or the keyboard's stand-in.
+// A pointer is { id, x, y, down, by }: a finger (by "touch"), the mouse, or the keyboard's stand-in.
 import { RULES, SHOP_ORDER, THINGS } from "../data/things.js";
 import { aimRod, createFishing, pressRod, releaseRod, tickFishing, WATER } from "./fishing.js";
 import { addThing, createWorks, find, finishTape, grab, groups, handleOf, inReach, lampFor, links, letGo, measure, move, POND, putDown, ROD, rodInReach, tickWorks } from "./works.js";
@@ -9,6 +9,14 @@ import { clamp, distance, random } from "./rng.js";
 const CAT = { x: 228, y: 622 };
 const IDLE_END = 130; // ticks without a touch that end a lesson
 const IDLE_KEPT = 26; // the longest pause between touches that goes on the tape
+// A finger hides what it points at, so it gets help the mouse doesn't need: near misses
+// count, holding still picks a thing up by its handle, and what's carried rides above it.
+const HOLD = 26; // ticks of holding still that pick a thing up
+const STILL = 9; // how far a finger wanders without meaning to
+const SLIDE = 20; // how far off a button or a lid it slides to pick the thing up
+const NEAR = 13; // how far outside a thing still counts as on it
+const THUMB = 46; // and nothing is a smaller target than this
+const RAISE = 46; // how far above the finger a carried thing's middle rides
 export const PUSH = 55; // ticks of holding the lamp to push a works under
 
 export function createGame(seed = 1) {
@@ -169,7 +177,7 @@ export function sink(game, group) {
 
 // ---- Pointers ---------------------------------------------------------------
 
-function thingAt(game, x, y) {
+function thingAt(game, x, y, byThumb = false) {
   let best = null;
   let nearest = Infinity;
   for (const thing of game.works.things) {
@@ -183,11 +191,39 @@ function thingAt(game, x, y) {
     const { radius, half } = THINGS[thing.kind];
     return distance(x, y, thing.x, thing.y) <= radius || (half && Math.abs(x - thing.x) <= half[0] && Math.abs(y - thing.y) <= half[1]);
   };
-  const body = game.works.things.findLast(onBody);
+  let body = game.works.things.findLast(onBody);
+  if (!body && byThumb) {
+    const outside = (thing) => distance(x, y, thing.x, thing.y) - Math.max(THINGS[thing.kind].radius + NEAR, THUMB);
+    body = game.works.things.filter((thing) => outside(thing) <= 0).sort((a, b) => outside(a) - outside(b))[0];
+  }
   return body ? { thing: body, part: "body" } : null;
 }
 
-const startDrag = (pointer, thing) => void Object.assign(pointer, { job: "drag", thing: thing.id, offX: thing.x - pointer.x, offY: thing.y - pointer.y, startX: pointer.x, startY: pointer.y, fromX: thing.x, fromY: thing.y, moved: false, pupil: false });
+const startDrag = (pointer, thing) => void Object.assign(pointer, { job: "drag", thing: thing.id, offX: thing.x - pointer.x, offY: thing.y - pointer.y, startX: pointer.x, startY: pointer.y, fromX: thing.x, fromY: thing.y, moved: false, pupil: false, lifted: false, far: 0, held: 0 });
+
+// Every gesture but one moves or is quick, so a finger that holds still wants the whole
+// thing. Holding is the Photocopier's own job, so there it slides off the lid instead.
+function tryLift(game, pointer, thing) {
+  if (pointer.by !== "touch" || pointer.lifted || game.lesson) return;
+  const gone = distance(pointer.x, pointer.y, pointer.startX, pointer.startY);
+  pointer.far = Math.max(pointer.far, gone);
+  pointer.held++;
+  const type = pointer.job === "work" ? handleOf(thing).type : null;
+  const still = type !== "hold" && pointer.far < STILL;
+  const slid = (type === "press" || (type === "hold" && !thing.flashes)) && gone > SLIDE;
+  thing.lifting = still ? clamp((pointer.held - 8) / (HOLD - 8), 0, 1) : 0;
+  if (!slid && !(still && pointer.held >= HOLD)) return;
+  if (type) {
+    // Nothing half done comes of it.
+    Object.assign(thing, { pull: 0, trail: null, flashes: 0 });
+    letGo(game.works, thing, "player");
+  }
+  startDrag(pointer, thing);
+  pointer.lifted = thing.dragged = true;
+  thing.glide = null;
+  thing.lifting = 1;
+  game.events.push({ type: "picked", id: thing.id, x: thing.x, y: thing.y, held: still });
+}
 
 function press(game, pointer) {
   const { x, y } = pointer;
@@ -201,14 +237,16 @@ function press(game, pointer) {
     game.events.push({ type: "pushing", ...lamp.lamp });
     return;
   }
-  const hit = thingAt(game, x, y);
+  // While a fish is at the float, water beside a thing is still water.
+  const caller = game.fishing.fish.find((fish) => fish.id === rod.fish);
+  const calm = rod.state === "idle" || (rod.state === "wait" && !["nibble", "startled"].includes(caller?.mode));
+  const hit = thingAt(game, x, y, pointer.by === "touch" && calm);
   if (hit?.part === "handle") {
     const holder = hit.thing.holder;
     // The player's hand always wins.
     if (holder !== null && holder !== "player") letGo(game.works, hit.thing, holder);
     if (hit.thing.holder === null && grab(game.works, hit.thing, "player", x, y)) {
-      pointer.job = "work";
-      pointer.thing = hit.thing.id;
+      Object.assign(pointer, { job: "work", thing: hit.thing.id, startX: x, startY: y, far: 0, held: 0, lifted: false });
       return;
     }
   }
@@ -274,6 +312,8 @@ function tickPointer(game, pointer) {
   } else if (pointer.job === "work") {
     const thing = find(works, pointer.thing);
     if (!thing || thing.holder !== "player") return void (pointer.job = "none");
+    tryLift(game, pointer, thing);
+    if (pointer.job !== "work") return;
     const turned = move(works, thing, "player", pointer.x, pointer.y);
     if (lesson?.open?.target === thing.id) {
       const handle = handleOf(thing);
@@ -294,14 +334,20 @@ function tickPointer(game, pointer) {
   } else if (pointer.job === "drag") {
     const thing = find(works, pointer.thing);
     if (!thing) return void (pointer.job = "none");
-    if (!pointer.moved && distance(pointer.x, pointer.y, pointer.startX, pointer.startY) < 7) return;
+    const gone = distance(pointer.x, pointer.y, pointer.startX, pointer.startY);
+    if (!pointer.moved) tryLift(game, pointer, thing);
+    if (!pointer.moved && gone < 7) return;
     pointer.moved = true;
+    thing.lifting = pointer.by === "touch" ? 1 : 0;
+    // It rises out from under the finger the further it's carried, so a small nudge stays small.
+    pointer.far = Math.max(pointer.far, gone);
+    const raise = pointer.by === "touch" ? clamp(pointer.offY + RAISE, 0, RAISE) * Math.min(1, pointer.far / 70) : 0;
     thing.dragged = true;
     thing.glide = null;
     thing.x = clamp(pointer.x + pointer.offX, POND.left, POND.right);
     // It can be carried off the water, but only as far as the tackle box.
     pointer.box = overBox(pointer.x, pointer.y);
-    thing.y = clamp(pointer.y + pointer.offY, POND.top, pointer.y > 560 ? 690 : POND.bottom);
+    thing.y = clamp(pointer.y + pointer.offY - raise, POND.top, pointer.y > 560 ? 690 : POND.bottom);
     thing.boxed = pointer.box;
   }
 }
@@ -313,6 +359,7 @@ function release(game, pointer) {
     if (lesson?.open?.target === "rod") lesson.open = null;
   }
   const thing = pointer.thing && find(works, pointer.thing);
+  if (thing) thing.lifting = 0;
   if (pointer.job === "work" && thing) {
     // A gesture the phone interrupted isn't a finished one.
     if (pointer.cancelled) Object.assign(thing, { pull: 0, trail: null, flashes: 0 });
@@ -333,6 +380,8 @@ function release(game, pointer) {
     }
     if (pointer.moved) putDown(works, thing, { x: pointer.fromX, y: pointer.fromY });
     if (!pointer.moved) {
+      // Held and let go again: it was only being looked at.
+      if (pointer.lifted) return;
       if (pointer.pupil) return void (lesson?.hand === thing.id && endLesson(game));
       if (thing.kind === "hand") startLesson(game, thing.id);
       else game.events.push({ type: "knock", x: thing.x, y: thing.y });
@@ -353,6 +402,7 @@ export function tickGame(game, pointers = []) {
     now.y = next.y;
     now.down = next.down;
     now.cancelled = next.cancelled;
+    now.by = next.by;
     if (next.down && !was) press(game, now);
     if (now.down) tickPointer(game, now);
     else if (was) {

@@ -117,6 +117,7 @@ const sounds = {
   flung: (e) => (tone(150, { to: 420, long: 0.13, loud: quiet(e, 0.3), type: "triangle" }), hiss(900, { to: 3200, long: 0.3, loud: quiet(e, 0.13), q: 2 })),
   landed: (e) => e.wet ? sounds.plop() : tone(760, { to: 1050, long: 0.05, loud: 0.05, type: "square", cut: 2400 }),
   copied: (e) => (tone(520, { to: 980, long: 0.3, loud: quiet(e, 0.05), type: "sawtooth", cut: 1500, attack: 0.05 }), tone(2100, { long: 0.14, loud: quiet(e, 0.06), wait: 0.26 })),
+  picked: () => (pluck(3, { base: 330, long: 0.2 }), tone(520, { to: 700, long: 0.09, loud: 0.08, type: "triangle" })),
   tookrod: () => pluck(5, { base: 330, long: 0.3 }),
   trayed: () => tone(980, { to: 1250, long: 0.04, loud: 0.022 }),
   cocked: () => tone(700, { to: 1000, long: 0.06, loud: 0.12, type: "square", cut: 2500 }),

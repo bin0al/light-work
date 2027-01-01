@@ -2,6 +2,12 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2027-01-01: A finger that holds still picks the thing up, handle and all
+Why: handles fill most of a machine, so the player kept missing the rim and working the handle or casting instead. Every gesture moves or is quick, which leaves holding still free. Near misses count too, and what's carried rises above the finger. Only for touch: a mouse hides nothing.
+The exception: holding is the Photocopier's job, so a finger slides off its lid instead. Lessons are left alone, because a pause there is part of the recording.
+Rejected: a separate move mode, which is a menu chore; smaller handles, which are harder to work.
+To undo: `tryLift` in `src/sim/game.js`.
+
 ## 2026-12-31: On a full pond, something dropped trades places with what's under it
 Why: the pond is meant to overfill, and machines left in a stack hide each other's handles. Dropped things glide to open water if there's some close by, and otherwise swap.
 Rejected: refusing the drop, which feels broken on a phone; shoving neighbours aside, which wrecks layouts the player composed.

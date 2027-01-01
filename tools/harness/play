@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The game's playtest harness. The game-playtest skill defines the contract.
-//   play start [--seed N] [--size 390x844] | do STEP... | state | goto NAME | stop
+//   play start [--seed N] [--size 390x844] [--touch] | do STEP... | state | goto NAME | stop
 //   play sim --bot NAME --runs N [--seed N]
 // Actions: press (at the aim point), circle (press and circle around it), work,
 // left, right, up, down, next, shop, journal, back, confirm.
@@ -58,7 +58,7 @@ if (command === "start") {
   await stop();
   mkdirSync(join(dir, "shots"), { recursive: true });
   const log = openSync(join(dir, "daemon.log"), "w");
-  spawn(process.execPath, [join(here, "daemon.mjs"), option("seed", "1"), option("size", "390x844")], {
+  spawn(process.execPath, [join(here, "daemon.mjs"), option("seed", "1"), option("size", "390x844"), args.includes("--touch") ? "touch" : "mouse"], {
     cwd: root,
     detached: true,
     windowsHide: true,

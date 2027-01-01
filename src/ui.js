@@ -134,7 +134,7 @@ function drawJournal(game) {
 }
 
 // One short line, only while it's useful, and never again once it's been acted on.
-function hintFor(ui, game, keyboard) {
+function hintFor(ui, game, keyboard, finger) {
   const { fishing, works, lesson, bought } = game;
   const { rod, total } = fishing;
   const tips = (game.tips ||= {});
@@ -168,6 +168,7 @@ function hintFor(ui, game, keyboard) {
   if (!game.sunk.length && readyGroups(game).length) return "Nothing here needs you. Hold the lamp to sink it. It will keep earning.";
   if (game.sunk.length === 1 && game.sunk[0].t < 900) return `Still earning down there. What you float next earns ×${works.multiplier}, and costs more.`;
   if (!game.sunk.length && (tips.wound || 0) > 40 && hands.length > 1 && !hands.some((hand) => hands.some((other) => hand.tape?.turns[other.id]))) return "A hand can be shown a key, too.";
+  if (finger && !tips.picked && tips.milled && works.things.length > 2) return has("copier") ? "Hold still on anything to pick it up. Slide off the Photocopier's lid." : "Hold still on anything to pick it up.";
   if (!tips.rod && tips.learned > 1 && hands.some((hand) => !hand.tape && rodInReach(hand))) return "This one can reach your rod.";
   return "";
 }
@@ -176,6 +177,7 @@ export function learnTips(game) {
   const tips = (game.tips ||= {});
   for (const event of game.events) {
     if (["milled", "stamped", "tooted", "learned", "washed", "flung", "copied"].includes(event.type) && (event.who === "player" || event.type === "learned")) tips[event.type] = (tips[event.type] || 0) + 1;
+    if (event.type === "picked") tips.picked = 1;
     if (event.type === "putback") tips.putback = 1;
     if (event.type === "learned" && game.works.things.some((thing) => thing.id === event.id && thing.tape?.rod)) tips.rod = 1;
     if (event.type === "wound" && event.who === "player") tips.wound = (tips.wound || 0) + 1;
@@ -188,14 +190,14 @@ const set = (ui, id, value) => {
   $(id).textContent = value;
 };
 const big = (n) => (n < 1e6 ? n.toLocaleString("en-US") : money(n).slice(1));
-export function drawUi(ui, game, keyboard) {
+export function drawUi(ui, game, keyboard, finger) {
   const { works } = game;
   set(ui, "money", money(Math.floor(game.money * 100 + 1e-6) / 100));
   const sunk = sunkRate(game);
   const rate = sunk + (game.surfaceRate > 0.02 ? game.surfaceRate : 0);
   set(ui, "rate", rate > 0.05 ? `${money(rate)} a second` : "");
   set(ui, "times", works.multiplier > 1 ? `new minnows worth ×${big(works.multiplier)}` : "");
-  set(ui, "hint", ui.panel ? "" : hintFor(ui, game, keyboard));
+  set(ui, "hint", ui.panel ? "" : hintFor(ui, game, keyboard, finger));
   // Contraptions reach right up to the header, so their hints are read on the jetty instead.
   $("hint").classList.toggle("low", works.things.length > 0);
   $("hint").classList.toggle("urgent", ui.shown.hint.startsWith("Now!") || ui.shown.hint.startsWith("Let go!"));

@@ -57,6 +57,8 @@ function tick() {
   feed(view, game);
   tickView(view, game);
   if (!harness || game.events.length) play(game.events);
+  // A tick in the fingertip where the phone can do it.
+  if (game.events.some((event) => event.type === "picked")) navigator.vibrate?.(12);
   reel(game.fishing.rod, game.tick);
 }
 function render() {
@@ -64,7 +66,7 @@ function render() {
   view.cursor = input.keyboard && !input.focus ? input.aim : null;
   view.throwAt = input.keyboard ? input.throwAt : null;
   draw(view, game);
-  drawUi(ui, game, input.keyboard);
+  drawUi(ui, game, input.keyboard, input.finger);
 }
 
 // Fill the pond before the first frame.

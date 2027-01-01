@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const shots = join(root, "playtest/shots");
-const [seed, size] = process.argv.slice(2);
+const [seed, size, hand] = process.argv.slice(2);
 const [width, height] = size.split("x").map(Number);
 const KEYS = { work: "Space", left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", next: "Tab", shop: "KeyB", journal: "KeyJ", back: "Escape", confirm: "Enter", carry: "ShiftLeft" };
 const CIRCLE_RADIUS = 20;
@@ -21,7 +21,10 @@ await new Promise((ready) => web.stdout.once("data", ready));
 const slug = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).name;
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1.5 });
+const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1.5, hasTouch: hand === "touch" });
+// With --touch the pointer is a real finger, which the game treats differently from a mouse.
+const finger = hand === "touch" ? await page.context().newCDPSession(page) : null;
+const touch = (type) => finger.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: at.x, y: at.y }] });
 let errors = [];
 page.on("pageerror", (error) => errors.push(String(error.stack || error)));
 page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
@@ -40,10 +43,15 @@ const step = (frames) => page.evaluate((n) => window.__harness.step(n), frames);
 const move = async (x, y) => {
   at.x = x;
   at.y = y;
-  await page.mouse.move(x, y);
+  if (!finger) await page.mouse.move(x, y);
+  else if (pressed) await touch("touchMove");
+};
+const press = async () => {
+  await (finger ? touch("touchStart") : page.mouse.down());
+  pressed = true;
 };
 const release = async () => {
-  if (pressed) await page.mouse.up();
+  if (pressed) await (finger ? touch("touchEnd") : page.mouse.up());
   pressed = false;
 };
 async function setKeys(wanted) {
@@ -84,14 +92,13 @@ async function run(text) {
     for (let i = 0; i < frames; i++) {
       angle += (Math.PI * 2) / CIRCLE_FRAMES;
       await move(goal.x + Math.cos(angle) * CIRCLE_RADIUS, goal.y + Math.sin(angle) * CIRCLE_RADIUS);
-      if (!pressed) (await page.mouse.down(), (pressed = true));
+      if (!pressed) await press();
       await step(1);
     }
   } else if (actions.includes("press")) {
     if (!pressed) {
       await move(goal.x, goal.y);
-      await page.mouse.down();
-      pressed = true;
+      await press();
     }
     const from = { ...at };
     if (from.x === goal.x && from.y === goal.y) await step(frames);
