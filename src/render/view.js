@@ -159,19 +159,22 @@ const pictures = new WeakMap();
 function paintSunk(c, view, game) {
   const { sunk } = game;
   const t = view.tick;
-  for (let i = Math.max(0, sunk.length - 24); i < sunk.length; i++) {
-    const works = sunk[i];
-    const age = sunk.length - 1 - i;
-    const down = Math.min(1, works.t / 260);
-    const ease = 1 - (1 - down) ** 2.2;
+  const easeOf = (works) => 1 - (1 - Math.min(1, works.t / 260)) ** 2.2;
+  const shown = sunk.slice(-24);
+  // How many lie on top of each, counted smoothly so nothing jumps when another goes down.
+  let age = shown.reduce((sum, works) => sum + easeOf(works), 0);
+  for (const [k, works] of shown.entries()) {
+    const i = sunk.length - shown.length + k;
+    const ease = easeOf(works);
+    age = Math.max(0, age - ease);
     const spread = Math.max(...works.things.map((thing) => Math.hypot(thing.x, thing.y) + 40));
-    // The newest lie largest. Wide works shrink more, so each keeps to its own patch.
-    const size = 1 - (1 - Math.min(0.8, 150 / spread) * Math.max(0.42, 1 - age * 0.16)) * ease;
+    // The newest lies largest, in the middle. Wide works shrink more, so each keeps to its own patch.
+    const size = 1 - (1 - Math.min(0.72, 112 / spread) * Math.max(0.4, 1 - age * 0.15)) * ease;
     // All of it wheels very slowly, so what a handle hides now comes out later.
     const angle = i * 2.39996 + 0.6 + t * 0.00022;
-    const away = Math.min(1, 0.3 + age * 0.16);
-    const sx = works.x + (200 + Math.cos(angle) * 125 * away - works.x) * ease;
-    const sy = works.y + (325 + Math.sin(angle) * 175 * away - works.y) * ease;
+    const away = Math.min(1, 0.1 + 0.62 * Math.sqrt(age * 0.7)) * (age > 8 ? 0.75 + 0.25 * Math.sin(i * 2.1) : 1);
+    const sx = works.x + (200 + Math.cos(angle) * 128 * away - works.x) * ease;
+    const sy = works.y + (325 + Math.sin(angle) * 185 * away - works.y) * ease;
     c.save();
     c.translate(sx, sy);
     c.scale(size, size);
@@ -186,7 +189,7 @@ function paintSunk(c, view, game) {
       c.drawImage(canvas, -reach, -reach, reach * 2, reach * 2);
     }
     c.globalAlpha = 1;
-    paintLights(c, works, t, ease * strong * 0.85, age < 4);
+    paintLights(c, works, t, ease * strong * 0.9, age < 4, 1 + (Math.min(1.9, 0.62 / size) - 1) * ease);
     c.restore();
   }
 }

@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { money } from "../src/format.js";
 import { pack, unpack } from "../src/save.js";
 import { checkpoint } from "../src/sim/checkpoints.js";
 import { priceOf } from "../src/sim/fishing.js";
-import { buy, createGame, multiplierOf, priceFor, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
-import { find, groups, handleOf, isTended, keptShare, tapeAt } from "../src/sim/works.js";
+import { buy, coverage, createGame, multiplierOf, priceFor, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
+import { addThing, find, groups, handleOf, isTended, keptShare, nextFor, plain, ROD, tapeAt } from "../src/sim/works.js";
 
 const run = (game, ticks, pointer) => {
   for (let i = 0; i < ticks; i++) {
@@ -319,4 +320,212 @@ test("a thumb on the jetty leaves the float where it is", () => {
   for (const y of [650, 40]) (run(game, 4, () => ({ x: 190, y })), lift(game, 190, y));
   assert.equal(rod.state, "wait");
   assert.deepEqual([rod.x, rod.y], at);
+});
+
+// ---- The heap ---------------------------------------------------------------
+
+const saved = (name) => readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8");
+for (const name of ["save-first.json", "save-milestone-1.json"]) {
+  test(`${name} loads with everything in it still working`, () => {
+    const before = JSON.parse(saved(name)).game;
+    const { game } = unpack(saved(name));
+    assert.equal(game.money, before.money);
+    assert.deepEqual(game.works.things.map(({ id, kind, x, y }) => [id, kind, x, y]), before.works.things.map(({ id, kind, x, y }) => [id, kind, x, y]));
+    assert.equal(game.sunk.length, before.sunk.length);
+    assert.equal(sunkRate(game), before.sunk.reduce((sum, works) => sum + works.rate, 0));
+    // The spare mill is swept aside, so what was finished can be told apart.
+    const spare = of(game, "mill").at(-1);
+    game.works.things = game.works.things.filter((thing) => thing !== spare);
+    const start = game.earned.hands;
+    run(game, 60 * 60);
+    const rate = (game.earned.hands - start) / 60;
+    assert.ok(Math.abs(rate / (before.sunk[0].rate * game.works.multiplier) - 1) < 0.1, `earns ${rate} a second`);
+    assert.equal(readyGroups(game).length, 1);
+    sink(game, readyGroups(game)[0]);
+    assert.equal(game.sunk.length, before.sunk.length + 1);
+    const { game: again } = unpack(pack(game));
+    run(again, 120);
+    assert.equal(again.works.multiplier, 25);
+  });
+}
+test("fishing plays and pays to the cent as it did before the heap", async () => {
+  const { simulate } = await import("../tools/harness/sim.mjs");
+  const before = JSON.parse(saved("fishing.json"));
+  for (const bot of ["angler", "holder"]) {
+    const { results } = await simulate({ bot, runs: 2, seed: 1, quiet: true });
+    results.forEach((result, i) => {
+      for (const key of ["earned", "caught", "lost", "species", "minutesTo"]) assert.deepEqual(JSON.parse(JSON.stringify(result[key])), before[bot][i][key], `${bot} ${key}`);
+    });
+  }
+});
+
+const minnows = (n, more = {}) => Array.from({ length: n }, () => ({ ...plain(1), ...more }));
+const scrubbing = (thing) => (i) => ({ x: handleOf(thing).x, y: handleOf(thing).y + Math.sin((i / 18) * Math.PI * 2) * 15 });
+test("each stroke washes one minnow and sends it back to be certified", () => {
+  const game = checkpoint("counter", 1);
+  const [laundry] = of(game, "laundry");
+  const [stamp] = of(game, "stamp");
+  stamp.tray = [];
+  laundry.tray = minnows(3, { stamped: true, value: 5 });
+  run(game, 18 * 2 + 8, scrubbing(laundry));
+  lift(game, laundry.x, laundry.y);
+  run(game, 60);
+  assert.equal(laundry.tray.length, 0);
+  assert.deepEqual(stamp.tray, minnows(3, { washes: 1, value: 5 }));
+  run(game, 3, () => handleOf(stamp));
+  lift(game, stamp.x, stamp.y);
+  run(game, 60);
+  assert.deepEqual(laundry.tray, minnows(3, { washes: 1, stamped: true, value: 25 }));
+});
+test("a brush held still, or barely moved, washes nothing", () => {
+  const game = checkpoint("counter", 1);
+  const [laundry] = of(game, "laundry");
+  run(game, 120, (i) => ({ x: handleOf(laundry).x, y: handleOf(laundry).y + Math.sin(i * 0.4) * 7 }));
+  assert.equal(laundry.tray.length, 4);
+});
+test("minnows washed twice go on, so nothing goes round forever", () => {
+  const { works } = checkpoint("counter", 1);
+  const stamp = works.things.find((thing) => thing.kind === "stamp");
+  assert.equal(nextFor(works, stamp, { ...plain(1), stamped: true, washes: 1 }).kind, "laundry");
+  assert.notEqual(nextFor(works, stamp, { ...plain(1), stamped: true, washes: 2 })?.kind, "laundry");
+});
+const flick = (thing, dx, dy) => (i) => ({ x: handleOf(thing).x + (Math.max(0, i - 2) * dx) / 24, y: handleOf(thing).y + (Math.max(0, i - 2) * dy) / 24 });
+test("a flick throws the tray across the pond, and farther is worth more", () => {
+  const landed = (kind) => {
+    const game = checkpoint("counter", 1);
+    const [exporter] = of(game, "exporter");
+    const [to] = of(game, kind);
+    Object.assign(to, { tray: [] });
+    exporter.tray = minnows(3);
+    const far = Math.hypot(to.x - exporter.x, to.y - exporter.y);
+    run(game, 7, flick(exporter, to.x - exporter.x, to.y - exporter.y));
+    lift(game, flick(exporter, to.x - exporter.x, to.y - exporter.y)(6).x, flick(exporter, to.x - exporter.x, to.y - exporter.y)(6).y);
+    run(game, 100);
+    assert.equal(to.tray.length, 3, kind);
+    assert.ok(Math.abs(to.tray[0].value - (1 + far / 70)) < 1e-9);
+    assert.equal(to.tray[0].flown, true);
+    return to.tray[0].value;
+  };
+  assert.ok(landed("horn") > landed("stamp"));
+});
+test("a slow drag on the exporter throws nothing, and a throw at open water sells there", () => {
+  const game = checkpoint("counter", 1);
+  const [exporter] = of(game, "exporter");
+  run(game, 60, (i) => ({ x: handleOf(exporter).x + Math.min(20, i), y: handleOf(exporter).y }));
+  lift(game, exporter.x + 20, exporter.y);
+  assert.equal(exporter.tray.length, 4);
+  of(game, "horn")[0].kind = "mill";
+  const before = game.money;
+  run(game, 7, flick(exporter, 0, 120));
+  lift(game, flick(exporter, 0, 120)(6).x, flick(exporter, 0, 120)(6).y);
+  run(game, 100);
+  assert.equal(exporter.tray.length, 0);
+  assert.ok(game.money > before);
+});
+test("holding the lid makes blank paper copies, and letting go early keeps the tray", () => {
+  const game = checkpoint("counter", 1);
+  const [copier] = of(game, "copier");
+  const [horn] = of(game, "horn");
+  copier.tray = minnows(2, { stamped: true, washes: 1, value: 25 });
+  run(game, 30, () => handleOf(copier));
+  lift(game, copier.x, copier.y);
+  assert.equal(copier.tray.length, 2);
+  run(game, 104, () => handleOf(copier));
+  assert.equal(copier.tray.length, 6, "two flashes, two copies of each");
+  lift(game, copier.x, copier.y);
+  run(game, 120);
+  assert.equal(copier.tray.length, 0);
+  assert.deepEqual(horn.tray.filter((good) => good.stamped).length, 2);
+  for (const good of horn.tray.filter((one) => !one.stamped)) assert.deepEqual(good, { value: 25, stamped: false, washes: 2, flown: false, copied: true });
+});
+
+// Shows a hand the rod: the grip, a cast, a wait, and a strike.
+function rodLesson(game, hand) {
+  run(game, 3, () => ({ x: hand.x - 21, y: hand.y }));
+  lift(game, hand.x - 21, hand.y);
+  run(game, 12, (i) => ({ x: ROD.x - i * 8, y: ROD.y - i * 24 }));
+  lift(game, ROD.x - 88, ROD.y - 264);
+  run(game, 150);
+  run(game, 20, () => ({ x: 118, y: 320 }));
+  lift(game, 118, 320);
+  run(game, 30);
+  run(game, 3, () => ({ x: hand.x - 21, y: hand.y }));
+  lift(game, hand.x - 21, hand.y);
+}
+test("a hand shown the rod repeats the player's own cast, and the player can always take it back", () => {
+  const game = checkpoint("rod", 3);
+  const [hand] = of(game, "hand");
+  rodLesson(game, hand);
+  assert.equal(game.lesson, null);
+  assert.ok(hand.tape.rod);
+  const { rod } = game.fishing;
+  const casts = [];
+  for (let i = 0; i < 60 * 30; i++) {
+    hand.spring = 20;
+    tickGame(game, []);
+    if (rod.by === hand.id) for (const event of game.events) if (event.type === "plop") casts.push([Math.round(rod.x), Math.round(rod.y)]);
+  }
+  assert.ok(casts.length > 3, `${casts.length} casts`);
+  for (const at of casts) assert.deepEqual(at, [118, 316]);
+  // Whatever it's in the middle of, a press on the water makes the rod the player's.
+  run(game, 4, () => ({ x: 300, y: 200 }));
+  assert.equal(rod.by, null);
+  assert.equal(hand.fishing, false);
+  lift(game, 300, 200);
+  run(game, 300);
+  assert.equal(rod.by, null, "the hand leaves a cast the player just made alone");
+});
+test("a hand can land a fish, for the same money, while the player works a handle", () => {
+  const game = checkpoint("rod", 3);
+  const [hand] = of(game, "hand");
+  rodLesson(game, hand);
+  game.money += 1000;
+  const mill = buy(game, "mill");
+  let caught = null;
+  let milled = 0;
+  for (let i = 0; i < 60 * 60 * 12 && !caught; i++) {
+    hand.spring = 20;
+    tickGame(game, [{ id: 1, down: true, ...circle(mill)(i) }]);
+    caught = game.events.find((event) => event.type === "caught");
+    milled += game.events.some((event) => event.type === "milled") ? 1 : 0;
+    if (game.fishing.rod.state === "fight") assert.equal(mill.holder, "player", "a hand's fight doesn't pull the player off the crank");
+  }
+  assert.ok(caught?.byHand, "it caught something in the end");
+  assert.equal(caught.price, priceOf(caught));
+  assert.ok(milled > 10);
+});
+test("a hand on the rod stays up when the works that winds it sinks", () => {
+  const game = checkpoint("ready", 1);
+  const angler = addThing(game.works, "hand", 200, 480);
+  rodLesson(game, angler);
+  const [a] = of(game, "hand");
+  a.tape.turns[angler.id] = 3;
+  angler.owner = a.id;
+  run(game, 20);
+  const [group] = readyGroups(game);
+  assert.equal(group.things.length, 5);
+  sink(game, group);
+  assert.deepEqual(game.works.things.map((thing) => thing.id), [angler.id]);
+  run(game, 60);
+});
+
+test("on the fullest pond, every handle answers a press and keeps its distance", () => {
+  const game = checkpoint("heap", 1);
+  const { things } = game.works;
+  assert.equal(things.length, 24);
+  assert.ok(coverage(game) > 0.6, `${coverage(game)} of the water is covered`);
+  for (const thing of things) {
+    const handle = handleOf(thing);
+    for (const other of things) if (other !== thing) assert.ok(Math.hypot(handle.x - handleOf(other).x, handle.y - handleOf(other).y) > handle.r + handleOf(other).r - 2, `${thing.kind} and ${other.kind}`);
+    tickGame(game, [{ id: 1, x: handle.x, y: handle.y, down: true }]);
+    assert.equal(thing.holder, "player", thing.kind);
+    tickGame(game, [{ id: 1, x: handle.x, y: handle.y, down: false, cancelled: true }]);
+  }
+});
+test("five-part works fall behind bigger ones by the fifth", async () => {
+  const { simulate } = await import("../tools/harness/sim.mjs");
+  const at = async (bot) => (await simulate({ bot, runs: 1, seed: 1, minutes: 30 })).results[0];
+  const [five, heap] = [await at("five"), await at("heap")];
+  assert.ok(heap.works[4].rate > five.works[4].rate * 20, `${heap.works[4].rate} against ${five.works[4].rate}`);
+  assert.ok(heap.earned > five.earned * 20);
 });

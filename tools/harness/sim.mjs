@@ -179,6 +179,7 @@ function* script(name, game) {
 
 function playOne(name, seed, minutes) {
   const game = createGame(seed);
+  game.tips = { milled: 1, stamped: 1, tooted: 1, learned: 1, wound: 1, washed: 1, flung: 1, copied: 1 };
   bot.seed = seed * 7919;
   const moves = script(name, game);
   const firsts = {};
@@ -233,14 +234,14 @@ function playOne(name, seed, minutes) {
   };
 }
 
-export async function simulate({ bot: name, runs, seed }) {
+export async function simulate({ bot: name, runs, seed, minutes = MINUTES[name] }) {
   if (!MINUTES[name]) throw new Error(`Unknown bot "${name}". Known: ${Object.keys(MINUTES).join(", ")}`);
   const results = [];
-  for (let i = 0; i < runs; i++) results.push(playOne(name, seed + i, MINUTES[name]));
+  for (let i = 0; i < runs; i++) results.push(playOne(name, seed + i, minutes));
   const median = (pick) => results.map(pick).filter((n) => n !== undefined).sort((a, b) => a - b)[Math.floor(results.length / 2)];
   return {
     bot: name,
-    minutesPlayed: MINUTES[name],
+    minutesPlayed: minutes,
     runs,
     median: {
       firstMill: median((run) => run.minutesTo.mill),

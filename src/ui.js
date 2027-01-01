@@ -138,7 +138,7 @@ function hintFor(ui, game, keyboard) {
   const { rod, total } = fishing;
   const tips = (game.tips ||= {});
   const has = (kind) => works.things.find((thing) => thing.kind === kind);
-  if (lesson?.rod) return game.tips.rod ? "It's watching." : "It's watching you fish. Tap it when it has seen enough.";
+  if (lesson?.rod) return game.tips.rod ? "It's watching." : "It's watching you fish. Tap it to stop.";
   if (lesson) return lesson.started ? (lesson.idle > 30 ? "Anything else?" : "It's watching.") : keyboard ? "Show it: Tab to a handle, hold Space." : "Show it. Work any handle in the light.";
   if (rod.state === "fight" && !handOnRod(game)) {
     if (rod.tension > 0.86 && total < 12) return "Let go! Let it run.";
@@ -189,6 +189,8 @@ export function drawUi(ui, game, keyboard) {
   set(ui, "rate", rate > 0.05 ? `${money(rate)} a second` : "");
   set(ui, "times", works.multiplier > 1 ? `new minnows worth ×${big(works.multiplier)}` : "");
   set(ui, "hint", ui.panel ? "" : hintFor(ui, game, keyboard));
+  // Contraptions reach right up to the header, so their hints are read on the jetty instead.
+  $("hint").classList.toggle("low", works.things.length > 0);
   $("hint").classList.toggle("urgent", ui.shown.hint.startsWith("Now!") || ui.shown.hint.startsWith("Let go!"));
   const list = shopList(game);
   $("box").hidden = !list.length;

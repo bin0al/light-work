@@ -14,6 +14,8 @@ header { position: fixed; inset: 0 0 auto; padding-top: calc(env(safe-area-inset
 #rate { font-size: 14px; min-height: 18px; text-shadow: 0 1px 2px var(--ink), 0 0 5px var(--ink); font-variant-numeric: tabular-nums; }
 #times { font-size: 13px; color: #c9f2c0; text-shadow: 0 1px 2px var(--ink), 0 0 5px var(--ink); }
 #hint { display: inline-block; margin-top: 14px; max-width: 88vw; font-size: 17px; font-weight: 700; padding: 6px 15px 7px; border-radius: 17px; background: rgba(7, 26, 32, .82); }
+#hint.low { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 12px); transform: translateX(-50%); width: max-content; max-width: min(100vw - 168px, 340px); margin: 0; font-size: 15px; line-height: 1.22; }
+#hint.low.urgent { font-size: 18px; }
 #hint:empty { visibility: hidden; }
 #hint.urgent { font-size: 23px; }
 #away { margin: 6px auto; width: fit-content; max-width: 88vw; font-size: 15px; padding: 6px 14px; border-radius: 15px; background: rgba(7, 26, 32, .82); }

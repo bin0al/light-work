@@ -94,7 +94,8 @@ const pathsOf = (works) => {
 };
 
 // Draws a whole works as light around 0,0. `strong` is 0 to 1, `near` adds the finer parts.
-export function paintLights(c, works, t, strong, near) {
+// `grow` keeps the figures readable when the works is drawn small.
+export function paintLights(c, works, t, strong, near, grow = 1) {
   const old = c.globalAlpha;
   c.save();
   c.strokeStyle = c.fillStyle = COLORS.lamp;
@@ -129,6 +130,7 @@ export function paintLights(c, works, t, strong, near) {
     }
     c.save();
     c.translate(thing.x, thing.y);
+    c.scale(grow, grow);
     c.lineWidth = 4;
     c.beginPath();
     figures[thing.kind]?.(c, t + thing.id * 40, thing);

@@ -51,6 +51,32 @@ function closed(game) {
   run(game, 6);
 }
 
+// Kind, place, which hand works it, and how much of it or where to throw.
+const HEAP = [
+  ["horn", 60, 120, 0, 1],
+  ["exporter", 340, 120, 3, {to: 10}],
+  ["copier", 60, 199, 0, 2],
+  ["exporter", 340, 199, 3, {to: 8}],
+  ["stamp", 60, 280, 4, 1],
+  ["stamp", 340, 280, 5, 1],
+  ["stamp", 60, 359, 6, 1],
+  ["mill", 340, 359, 7, 3],
+  ["laundry", 60, 440, 8, 8],
+  ["mill", 340, 440, 9, 2],
+  ["laundry", 60, 519, 10, 5],
+  ["laundry", 340, 519, 9, 2],
+];
+function fill(game) {
+  const machines = HEAP.map(([kind, x, y]) => put(game, kind, x, y));
+  const hands = [120, 199, 280, 359, 440, 519].flatMap((y) => [put(game, "hand", 151, y), put(game, "hand", 249, y)]);
+  run(game, 1);
+  for (const [i, hand] of hands.entries()) {
+    const jobs = HEAP.flatMap(([, , , by, how], m) => (by === i ? [[machines[m], how.to === undefined ? how : [machines[how.to].x - machines[m].x, machines[how.to].y - machines[m].y]]] : []));
+    teach(game, hand, [...jobs, [hands[i ^ 1], 1.5]]);
+  }
+  run(game, 20);
+}
+
 export const CHECKPOINTS = {
   start: () => {},
   shop: (game) => ((game.fishing.total = 4), (game.money = 40)),
@@ -82,6 +108,17 @@ export const CHECKPOINTS = {
     put(game, "horn", 330, 160);
     for (const [i, kind] of ["stamp", "laundry", "exporter", "copier"].entries()) game.works.things.find((thing) => thing.kind === kind).tray = Array.from({ length: 4 }, () => ({ ...plain(0.8 * 5 ** (i % 2)), stamped: kind === "laundry" }));
     put(game, "hand", 200, 250);
+  },
+  // A pond with no room left: one works of 24, all running, over works of several kinds.
+  heap: (game) => {
+    CHECKPOINTS.deep(game);
+    fill(game);
+  },
+  // Everything in the tackle box, affordable, over works of several kinds.
+  rich: (game) => {
+    CHECKPOINTS.deep(game);
+    game.bought = { mill: 1, stamp: 1, hand: 1, horn: 1, laundry: 1, exporter: 1, copier: 1 };
+    game.money = 1e15;
   },
   // Two hands by the jetty, where the rod is in reach.
   rod: (game) => {

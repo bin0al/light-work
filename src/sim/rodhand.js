@@ -42,6 +42,10 @@ export function learnRod(game, hand, touches, ticks) {
   hand.t = 0;
   hand.asleep = false;
   hand.spring = Math.max(hand.spring, RULES.springNew);
+  // It can't wait to try. A fish already on the line stays the player's.
+  const { rod } = game.fishing;
+  if (!["fight", "land"].includes(rod.state)) Object.assign(rod, { by: hand.id, pressing: false });
+  hand.fishing = rod.by === hand.id;
   return true;
 }
 
