@@ -57,8 +57,8 @@ function tick() {
   feed(view, game);
   tickView(view, game);
   if (!harness || game.events.length) play(game.events);
-  // A tick in the fingertip where the phone can do it.
-  if (game.events.some((event) => event.type === "picked")) navigator.vibrate?.(12);
+  // A tick in the fingertip, where the phone can do it and has been touched before.
+  if (navigator.userActivation?.hasBeenActive && game.events.some((event) => event.type === "picked")) navigator.vibrate?.(12);
   reel(game.fishing.rod, game.tick);
 }
 function render() {
