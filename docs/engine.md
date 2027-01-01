@@ -24,3 +24,7 @@ Add one line each time something behaves differently than expected: what happene
 
 - Headless Chromium paints in software, so a frame time that includes a readback says little about a phone. Profile the script time instead; it was under 1 ms a frame in the `crowd` checkpoint.
 - HTML buttons fire between ticks, and `game.events` is cleared at the start of each tick. Anything a button causes goes in `game.queued`, or sound and effects never see it.
+- Glowing works are too slow to draw every frame. `view.js` paints the deep to its own canvas every third tick and copies it. Anything new down there belongs on that canvas.
+- Timings depend heavily on whether there's a GPU. With the processor slowed 4x, the `heap` checkpoint took about 74 ms a frame in software painting and about 16.5 ms with a GPU. `main.js` lowers the sharpness when frames stay slow, but nobody has seen that happen on a real device.
+- Two overlapping holes cut with one even-odd fill cancel out where they meet. Cut one from the clip and the other from the fill, as the lesson's spotlights do in `view.js`.
+- Measure a scrub by the distance between successive points, not from where it started: a stroke that begins in the middle of the board otherwise never counts.

@@ -2,6 +2,40 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2026-12-31: On a full pond, something dropped trades places with what's under it
+Why: the pond is meant to overfill, and machines left in a stack hide each other's handles. Dropped things glide to open water if there's some close by, and otherwise swap.
+Rejected: refusing the drop, which feels broken on a phone; shoving neighbours aside, which wrecks layouts the player composed.
+To undo: `putDown` in `src/sim/works.js`.
+
+## 2026-12-31: Anything goes back in the tackle box for what it cost
+Why: with no way to take a thing back, a full pond with one bad machine was a dead end. A full refund keeps trying out layouts free.
+Rejected: a partial refund, which punishes composing.
+To undo: `putBack` in `src/sim/game.js`.
+
+## 2026-12-31: Sunken works are drawn as light, and old ones fold into medallions
+Why: full drawings tangled after about eight sinkings. The newest works keep their shape in the middle of the pond, older ones become medallions in a ring, and the oldest become sparks. Each still shows what it was made of.
+Rejected: fading old works out, because the pond should fill up with what was finished.
+To undo: `src/render/deep.js`. Nothing about it is saved except each work's links and aim.
+
+## 2026-12-31: A hand on the rod never sinks
+Why: the rod is the one thing that stays up. The hand casts like the player did and earns exactly what the player would, and touching the rod takes it back at once.
+Rejected: letting it sink with the works that winds it, which would take fishing away from the player.
+To undo: `src/sim/rodhand.js`.
+
+## 2026-12-31: Photocopies are blank paper
+Why: when copies kept the certificate and could be washed, 16 parts made millions a second and nothing else mattered. A copy has the same price but comes out blank. It can be certified again, but never washed or copied.
+Rejected: only raising the photocopier's price, which delays the same problem.
+To undo: `copyOf` in `src/sim/works.js`.
+
+## 2026-12-31: A minnow goes to the nearest machine that wants it
+Why: with six machines, fixed routes left nothing to compose. Each machine says what it accepts, so order and distance decide the path. The Auctioneer comes last, so nothing is sold early by accident.
+Rejected: conveyor belts or arrows to place, which are another chore that isn't a handle.
+To undo: `wants` in `src/data/things.js`. Layouts in saves depend on it.
+
+## 2026-12-31: Save version 2, with version 1 migrated
+Why: goods now carry their history, and hands can hold the rod. Two real saves from milestone 1 are test fixtures.
+To undo: needs another migration in `src/save.js`.
+
 ## 2026-12-31: Sinking is a held push, not a tap
 Why: it's permanent, and the lamp sits among handles the player has just been working. Holding it also makes letting go something the hand does.
 Rejected: a confirmation box (kills the moment); undo (the works has already changed every price).
