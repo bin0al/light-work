@@ -180,7 +180,8 @@ function press(game, pointer) {
     return;
   }
   if (distance(x, y, CAT.x, CAT.y) < 24) return (pointer.job = "none"), void game.events.push({ type: "cat", ...CAT });
-  if (y > 596 && rod.state === "idle") return void (pointer.job = "none");
+  // A thumb resting on the jetty or the bank doesn't move the cast.
+  if ((y > 596 || y < 70) && (rod.state === "idle" || rod.state === "wait")) return void (pointer.job = "none");
   pointer.job = "rod";
   pressRod(game, x, y);
 }
@@ -194,6 +195,11 @@ function pressInLesson(game, pointer) {
     if (hit.part === "handle") game.events.push({ type: "ownkey", x: hand.x, y: hand.y });
     else endLesson(game);
     return;
+  }
+  // Tapping another glove moves straight on to teaching that one.
+  if (hit?.part === "body" && hit.thing.kind === "hand" && !lesson.open) {
+    endLesson(game);
+    return startLesson(game, hit.thing.id);
   }
   if (hit?.part === "handle" && inReach(hand, hit.thing) && !lesson.open) {
     const thing = hit.thing;
@@ -221,7 +227,8 @@ function tickPointer(game, pointer) {
     }
   } else if (pointer.job === "lamp") {
     const group = readyGroups(game).find((one) => one.key === pointer.group);
-    if (!group) return void (pointer.job = "none");
+    // Sliding off the lamp calls it off, like any button.
+    if (!group || distance(pointer.x, pointer.y, group.lamp.x, group.lamp.y) > 52) return void (pointer.job = "none");
     game.push = { key: group.key, t: (game.push?.t || 0) + 1 };
     if (game.push.t < PUSH) return;
     pointer.job = "none";

@@ -2,6 +2,16 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2026-12-31: Sinking is a held push, not a tap
+Why: it's permanent, and the lamp sits among handles the player has just been working. Holding it also makes letting go something the hand does.
+Rejected: a confirmation box (kills the moment); undo (the works has already changed every price).
+To undo: `PUSH` in `src/sim/game.js`.
+
+## 2026-12-31: Each sinking raises prices by more than the last
+Why: with a fixed factor, seven-part works outran the prices forever, at 73 sinkings in a simulated hour. Now works have to keep growing. Replaces the fixed factor in "Bigger works must beat many small ones".
+Rejected: lowering the multiplier, because "as many times as it has parts" is easy to see and count.
+To undo: `priceStep` in `src/data/things.js`.
+
 ## 2026-12-31: The save format is versioned JSON in `localStorage` under `light-work/save`
 Why: the address is shared with other games on the same account, and recordings are small lists of points.
 Rejected: IndexedDB, which is more than this needs.

@@ -283,3 +283,40 @@ test("an interrupted pull sells nothing", () => {
   tickGame(game, [{ id: 1, x: horn.x, y: horn.y + 80, down: false, cancelled: true }]);
   assert.equal(horn.tray.length, 3);
 });
+
+test("tapping the next glove right after a lesson teaches that one", () => {
+  const game = checkpoint("hands", 1);
+  const [mill] = of(game, "mill");
+  const [horn] = of(game, "horn");
+  const [a, b] = of(game, "hand");
+  run(game, 3, () => ({ x: a.x - 21, y: a.y }));
+  lift(game, a.x - 21, a.y);
+  run(game, 50, circle(mill));
+  lift(game, mill.x, mill.y);
+  run(game, 30);
+  run(game, 3, () => ({ x: b.x - 21, y: b.y }));
+  lift(game, b.x - 21, b.y);
+  assert.equal(game.lesson.hand, b.id);
+  assert.deepEqual(a.tape.touches.map((touch) => touch.target), [mill.id]);
+  run(game, 20, tug(horn, 57));
+  lift(game, horn.x, horn.y + 80);
+  while (game.lesson) tickGame(game);
+  assert.deepEqual(b.tape.touches.map((touch) => touch.target), [horn.id]);
+});
+test("sliding off the lamp calls the sinking off", () => {
+  const game = checkpoint("ready", 1);
+  const [{ lamp }] = readyGroups(game);
+  run(game, 120, (i) => ({ x: lamp.x + (i > 20 ? 120 : 0), y: lamp.y }));
+  assert.equal(game.sunk.length, 0);
+});
+test("a thumb on the jetty leaves the float where it is", () => {
+  const game = createGame(5);
+  run(game, 4, () => ({ x: 120, y: 300 }));
+  lift(game, 120, 300);
+  run(game, 60);
+  const { rod } = game.fishing;
+  const at = [rod.x, rod.y];
+  for (const y of [650, 40]) (run(game, 4, () => ({ x: 190, y })), lift(game, 190, y));
+  assert.equal(rod.state, "wait");
+  assert.deepEqual([rod.x, rod.y], at);
+});
