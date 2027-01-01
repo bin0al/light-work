@@ -69,6 +69,9 @@ if (command === "start") {
     if (Date.now() > until) fail("Didn't start within 30 seconds:\n" + readFileSync(join(dir, "daemon.log"), "utf8"));
     await new Promise((done) => setTimeout(done, 60));
   }
+  // A checkpoint named in playtest/begin opens every session, for testers who only get start, do and stop.
+  const begin = join(dir, "begin");
+  if (existsSync(begin)) report(await ask("goto", { name: readFileSync(begin, "utf8").trim() }));
   const reply = await ask("state");
   if (reply.errors?.length) report({ errors: reply.errors });
   console.log("ready");

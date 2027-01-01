@@ -20,7 +20,7 @@ Checks:
 
 State: built, being checked.
 
-Useful: `play goto` takes start, shop, chores, hands, ready, sunk, deep or crowd. `play start --size 360x640` sets the window. `node tools/check-real.mjs` plays in real time with touch and keys. `node tools/check-live.mjs` checks the published page. Bots: angler, holder, steady, small, big.
+Useful: `play goto` takes start, shop, saved, chores, hands, ready, sunk, deep or crowd. `play start --size 360x640` sets the window. `node tools/check-real.mjs` plays in real time with touch and keys. `node tools/check-live.mjs` checks the published page. Bots: angler, holder, steady, small, big.
 
 ## Next
 

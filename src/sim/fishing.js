@@ -83,12 +83,23 @@ export function pressRod(game, x, y) {
     rod.t = 0;
     aimRod(game, x, y);
   } else if (rod.state === "bite") hook(game);
-  else if (rod.state === "wait") twitch(game);
+  else if (rod.state === "land") rod.next = { x, y, held: true };
+  else if (rod.state === "wait") {
+    const fish = game.fishing.fish.find((one) => one.id === rod.fish);
+    // Far from the float means "cast there instead", unless a fish is already nosing
+    // at it: then it's an early strike, and shouldn't cost the player their cast.
+    if (distance(x, y, rod.x, rod.y) < 62 || fish?.mode === "nibble" || fish?.mode === "startled") return twitch(game);
+    if (fish) fish.mode = "roam";
+    Object.assign(rod, { state: "aim", t: 0, fish: null });
+    game.events.push({ type: "retrieve", x: rod.x, y: rod.y });
+    aimRod(game, x, y);
+  }
 }
 
 export function aimRod(game, x, y) {
   const { rod } = game.fishing;
   rod.pointerX = x;
+  if (rod.next) Object.assign(rod.next, { x, y });
   if (rod.state === "aim") {
     rod.aimX = clamp(x, WATER.left, WATER.right);
     rod.aimY = clamp(y, WATER.top, WATER.bottom - 30);
@@ -98,6 +109,7 @@ export function aimRod(game, x, y) {
 export function releaseRod(game) {
   const { rod } = game.fishing;
   rod.pressing = false;
+  if (rod.next) rod.next.held = false;
   if (rod.state !== "aim") return;
   const tip = tipOf(rod);
   Object.assign(rod, { state: "fly", t: 0, fromX: tip.x, fromY: tip.y, fish: null });
@@ -250,6 +262,13 @@ function land(game, fish) {
   fishing.fish = fishing.fish.filter((one) => one !== fish);
   Object.assign(fishing.rod, { state: "idle", t: 0, fish: null, pressing: false });
   game.events.push({ type: "caught", kind: fish.kind, cm: fish.cm, price, first: !before, record: Boolean(before && fish.cm > before.best), x: HOME.x, y: HOME.y });
+  // A cast begun while the fish was still in the air.
+  const { next } = fishing.rod;
+  fishing.rod.next = null;
+  if (next) {
+    pressRod(game, next.x, next.y);
+    if (!next.held) releaseRod(game);
+  }
 }
 
 // ---- One tick ---------------------------------------------------------------

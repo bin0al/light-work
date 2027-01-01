@@ -184,3 +184,35 @@ test("money reads well at every size", () => {
   assert.equal(money(4.2e39), "$4.20 duodecillion");
   assert.equal(money(1e63), "$1.00 vigintillion");
 });
+
+test("a press away from the float casts there instead, but never during a nibble", () => {
+  const game = createGame(5);
+  tickGame(game);
+  const { rod } = game.fishing;
+  run(game, 4, () => ({ x: 120, y: 300 }));
+  lift(game, 120, 300);
+  run(game, 60);
+  assert.equal(rod.state, "wait");
+  for (const fish of game.fishing.fish) fish.mode = "roam";
+  run(game, 4, () => ({ x: 320, y: 200 }));
+  lift(game, 320, 200);
+  run(game, 60);
+  assert.ok(Math.hypot(rod.x - 320, rod.y - 200) < 20);
+  const [fish] = game.fishing.fish;
+  Object.assign(fish, { mode: "nibble", nibbles: 1, t: 30 });
+  rod.fish = fish.id;
+  run(game, 2, () => ({ x: 100, y: 400 }));
+  assert.equal(rod.state, "wait");
+  assert.equal(fish.mode, "startled");
+});
+test("a cast begun while the last fish is still in the air isn't lost", () => {
+  const game = createGame(5);
+  tickGame(game);
+  const { rod, fish } = game.fishing;
+  Object.assign(fish[0], { mode: "landing", fromX: 200, fromY: 550 });
+  Object.assign(rod, { state: "land", t: 5, fish: fish[0].id });
+  run(game, 4, () => ({ x: 150, y: 250 }));
+  lift(game, 150, 250);
+  for (let i = 0; i < 90 && rod.state !== "wait"; i++) tickGame(game);
+  assert.ok(Math.hypot(rod.x - 150, rod.y - 250) < 20);
+});

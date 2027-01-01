@@ -23,7 +23,7 @@ export function unpack(text) {
     }
   }
   // A cast or a fight isn't worth resuming halfway.
-  Object.assign(game.fishing.rod, { state: "idle", fish: null, pressing: false, tension: 0, strain: 0, lean: 0 });
+  Object.assign(game.fishing.rod, { state: "idle", fish: null, pressing: false, next: null, tension: 0, strain: 0, lean: 0 });
   for (const fish of game.fishing.fish) if (fish.mode !== "roam") fish.mode = "roam";
   return { game, away: Math.min(AWAY_LIMIT, Math.max(0, (Date.now() - saved.at) / 1000)) };
 }

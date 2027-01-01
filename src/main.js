@@ -66,6 +66,8 @@ function render() {
   drawUi(ui, game, input.keyboard);
 }
 
+// Fill the pond before the first frame.
+if (!game.tick) tickGame(game, []);
 resize(view);
 addEventListener("resize", () => (resize(view), render()));
 

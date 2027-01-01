@@ -26,7 +26,7 @@ async function touch() {
   const until = Date.now() + 40000;
   while (Date.now() < until && (await money()) === "$0") {
     const hint = await page.textContent("#hint");
-    if (hint === "Now!" || hint.startsWith("Hold")) { if (!down) await finger("touchStart"); }
+    if (hint.startsWith("Now!") || hint.startsWith("Hold")) { if (!down) await finger("touchStart"); }
     else if (hint.startsWith("Let go")) { if (down) await finger("touchEnd"); }
     else if (hint.startsWith("Press the water")) { await finger("touchStart"); await page.waitForTimeout(80); await finger("touchEnd"); }
     await page.waitForTimeout(40);
@@ -45,7 +45,7 @@ async function keys() {
   const hold = async (want) => { if (want !== down) await page.keyboard[want ? "down" : "up"]("Space"); down = want; };
   while (Date.now() < until && (await page.textContent("#money")) === "$0") {
     const hint = await page.textContent("#hint");
-    if (hint === "Now!" || hint.startsWith("Hold")) await hold(true);
+    if (hint.startsWith("Now!") || hint.startsWith("Hold")) await hold(true);
     else if (hint.startsWith("Arrows aim")) { await hold(true); await page.waitForTimeout(60); await hold(false); }
     else await hold(false);
     await page.waitForTimeout(40);

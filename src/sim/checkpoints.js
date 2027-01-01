@@ -48,6 +48,11 @@ function closed(game) {
 export const CHECKPOINTS = {
   start: () => {},
   shop: (game) => ((game.fishing.total = 4), (game.money = 40)),
+  saved: (game) => {
+    game.fishing.total = 9;
+    game.fishing.caught = { perch: { count: 3, best: 28.1 }, rudd: { count: 3, best: 24.4 }, bleak: { count: 3, best: 13.2 } };
+    game.money = 140;
+  },
   chores: (game) => {
     game.fishing.total = 8;
     put(game, "mill", 120, 250);
@@ -87,7 +92,7 @@ export const CHECKPOINTS = {
 export function checkpoint(name, seed) {
   if (!CHECKPOINTS[name]) throw new Error(`Unknown checkpoint "${name}". Known: ${Object.keys(CHECKPOINTS).join(", ")}`);
   const game = createGame(seed);
-  if (!["start", "shop", "chores"].includes(name)) game.tips = { milled: 1, stamped: 1, tooted: 1, learned: name === "hands" ? 0 : 1, wound: 1 };
+  if (!["start", "shop", "saved", "chores"].includes(name)) game.tips = { milled: 1, stamped: 1, tooted: 1, learned: name === "hands" ? 0 : 1, wound: 1 };
   tickGame(game, []);
   CHECKPOINTS[name](game);
   return game;

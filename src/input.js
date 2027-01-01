@@ -8,7 +8,7 @@ import { toWorld } from "./render/view.js";
 import { clamp } from "./sim/rng.js";
 
 export function createInput(canvas, view, hooks) {
-  const input = { touches: new Map(), keys: new Set(), focus: null, aim: { x: 200, y: 300 }, keyboard: false, work: 0, working: false, lastX: null };
+  const input = { touches: [], presses: 0, keys: new Set(), focus: null, aim: { x: 200, y: 300 }, keyboard: false, work: 0, working: false, lastX: null };
   const place = (event) => {
     const box = canvas.getBoundingClientRect();
     return toWorld(view, event.clientX - box.left, event.clientY - box.top);
@@ -24,14 +24,16 @@ export function createInput(canvas, view, hooks) {
     } catch {
       // The pointer is already gone, which is fine.
     }
-    input.touches.set(event.pointerId, { id: event.pointerId, ...place(event), down: true, fresh: true });
+    // Each press gets its own id, so lifting and pressing again between two ticks still counts as two.
+    input.touches.push({ id: `press${input.presses++}`, pointer: event.pointerId, ...place(event), fresh: true });
   });
+  const current = (event) => input.touches.findLast((touch) => touch.pointer === event.pointerId && !touch.ended);
   canvas.addEventListener("pointermove", (event) => {
-    const touch = input.touches.get(event.pointerId);
+    const touch = current(event);
     if (touch) Object.assign(touch, place(event));
   });
   const end = (event) => {
-    const touch = input.touches.get(event.pointerId);
+    const touch = current(event);
     if (touch) touch.ended = true;
   };
   canvas.addEventListener("pointerup", end);
@@ -51,7 +53,7 @@ export function createInput(canvas, view, hooks) {
   addEventListener("keyup", (event) => input.keys.delete(event.code));
   addEventListener("blur", () => {
     input.keys.clear();
-    for (const touch of input.touches.values()) touch.ended = true;
+    for (const touch of input.touches) touch.ended = true;
   });
   return input;
 }
@@ -81,12 +83,13 @@ export const focusPlace = (input, game) => (input.focus && places(game).find(sam
 
 export function readPointers(input, game) {
   const pointers = [];
-  for (const touch of input.touches.values()) {
+  for (const touch of input.touches) {
     const down = touch.fresh || !touch.ended;
     touch.fresh = false;
     pointers.push({ id: touch.id, x: touch.x, y: touch.y, down });
-    if (!down) input.touches.delete(touch.id);
+    touch.done = !down;
   }
+  input.touches = input.touches.filter((touch) => !touch.done);
   const { keys, aim } = input;
   const { rod } = game.fishing;
   const press = keys.has("Space") || keys.has("Enter");

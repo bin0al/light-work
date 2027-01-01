@@ -141,9 +141,9 @@ function hintFor(ui, game, keyboard) {
     if (total < 4 && !rod.pressing && rod.tension < 0.3) return "It's tired. Reel!";
     return "";
   }
-  if (rod.state === "bite" && total < 3) return "Now!";
+  if (rod.state === "bite" && total < 3) return "Now! Press!";
   if (rod.state === "wait" && total < 1) return "Wait until the float goes under.";
-  if (total < 1 && rod.state === "idle") return keyboard ? "Arrows aim. Space casts." : "Press the water near a shadow.";
+  if (total < 1 && rod.state === "idle") return keyboard ? "Arrows aim. Space casts." : "Press the water near a fish.";
   if (!bought.mill && game.money >= THINGS.mill.price) return "Something in the tackle box is affordable.";
   if (has("mill") && !tips.milled) return keyboard ? "Tab to the crank, hold Space." : "Turn the crank, round and round.";
   if (has("stamp")?.tray.length > 2 && !tips.stamped) return "Press the big button.";
@@ -170,12 +170,12 @@ const set = (ui, id, value) => {
   $(id).textContent = value;
 };
 export function drawUi(ui, game, keyboard) {
-  set(ui, "money", money(Math.floor(game.money * 100) / 100));
+  set(ui, "money", money(Math.floor(game.money * 100 + 1e-6) / 100));
   const sunk = sunkRate(game);
   const rate = sunk + (game.surfaceRate > 0.02 ? game.surfaceRate : 0);
   set(ui, "rate", rate > 0.05 ? `${money(rate)} a second` : "");
   set(ui, "hint", ui.panel ? "" : hintFor(ui, game, keyboard));
-  $("hint").classList.toggle("urgent", ui.shown.hint === "Now!" || ui.shown.hint.startsWith("Let go!"));
+  $("hint").classList.toggle("urgent", ui.shown.hint.startsWith("Now!") || ui.shown.hint.startsWith("Let go!"));
   const list = shopList(game);
   $("box").hidden = !list.length;
   $("box").classList.toggle("call", !ui.panel && list.some((entry) => entry.afford && !game.bought[entry.kind]));
