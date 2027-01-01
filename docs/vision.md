@@ -12,7 +12,7 @@ It's quietly about AI: helpers that learn by watching you, the chore of supervis
 
 - **Ten seconds:** cast, tease, hook and land a fish. Or crank, stamp and pull handles, each its own gesture.
 - **Ten minutes:** buy contraptions, choreograph a few seconds of work for each spare hand, close the circle, let it sink. What sank multiplies everything above it.
-- **Whole game:** handles bury the fishing. Then the chores of automating get automated too, the shop included, and everything goes down except the rod.
+- **Whole game:** handles bury the fishing. Then the chores of automating get automated too: hands buy, teach, copy and sink whole works, always repeating the last one the player finished. In the end everything goes down except the rod.
 
 ## Pillars
 

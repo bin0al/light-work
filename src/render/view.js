@@ -505,7 +505,8 @@ function paintTool(c, view, game, thing) {
       words ||= money(partPrice(game, plan.parts, plan.next));
     }
   } else if (thing.kind === "ditto" && thing.pattern) words ||= money(setPrice(game, thing.pattern));
-  if (words) text(c, words, thing.x, thing.y + 41, 12, COLORS.cream);
+  const half = (words?.length || 0) * 3.3 + 6;
+  if (words) text(c, words, clampTo(thing.x, half, 400 - half), thing.y + 41, 12, COLORS.cream);
 }
 
 // How far under the player has pushed a thing's works, from 0 to 1.

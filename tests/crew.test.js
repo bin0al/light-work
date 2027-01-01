@@ -291,3 +291,29 @@ for (const name of ["save-milestone-2-heap.json", "save-milestone-2-rod.json"]) 
   if (expect.parts < 20) assert.ok(carry(game, box, { x: 200, y: 300 }).some((event) => event.type === "bought"));
   assert.ok(putBack(game, box.id));
 });
+
+test("a blank hand put down beside the right kind of thing learns it, and until then the bell says what's missing", () => {
+  const game = checkpoint("hands", 1);
+  const [mill] = of(game, "mill");
+  const [first, other] = of(game, "hand");
+  game.works.things = game.works.things.filter((thing) => thing !== other);
+  Object.assign(first, { x: 190, y: 300 });
+  tapGlove(game, first);
+  const at = handleOf(mill);
+  for (let i = 0; i < 100; i++) press(game, { x: at.x + Math.cos(i / 5.4) * 20, y: at.y + Math.sin(i / 5.4) * 20 });
+  press(game, at, false);
+  endLesson(game);
+  const school = addThing(game.works, "school", 340, 480);
+  const pupil = addThing(game.works, "hand", 200, 460);
+  rest(game, 60);
+  swing(game, school, 1);
+  assert.equal(pupil.tape, null);
+  assert.equal(school.note, "no idle Minnow Mill in reach");
+  // On the other side of it from where the first hand sat.
+  const spare = addThing(game.works, "mill", 285, 400);
+  rest(game, 60);
+  swing(game, school, 1);
+  assert.ok(pupil.tape);
+  wind(game, pupil, 3);
+  assert.ok(rest(game, 60 * 10).some((event) => event.type === "milled" && event.id === spare.id && event.who === pupil.id));
+});

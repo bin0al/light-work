@@ -90,7 +90,7 @@ function suits(works, hand, { needs, of }) {
       const owner = thing.owner && find(works, thing.owner);
       if (thing === hand || thing.was || thing.kind !== need.kind || owner?.tape || Object.values(ids).includes(thing.id) || !inReach(hand, thing)) continue;
       const gap = distance(hand.x + need.x, hand.y + need.y, thing.x, thing.y);
-      if (gap <= RULES.fits && (!best || gap < best.gap)) best = { thing, gap };
+      if (!best || gap < best.gap) best = { thing, gap };
     }
     if (!best) return null;
     ids[need.id] = best.thing.id;
@@ -123,7 +123,17 @@ function ringSchool(game, school, { who }) {
     game.events.push({ type: "schooled", id: hand.id, x: hand.x, y: hand.y, fromX: school.x, fromY: school.y, who });
     return "";
   }
-  return "no lesson fits";
+  return missing(works, blank[0], known);
+}
+// What the nearest blank hand would need beside it before it could learn anything.
+function missing(works, hand, known) {
+  if (!known.length) return "no lessons yet";
+  const lacks = known.map(({ needs }) => {
+    const near = works.things.filter((thing) => thing !== hand && !find(works, thing.owner)?.tape && inReach(hand, thing)).map((thing) => thing.kind);
+    return needs.map((need) => need.kind).filter((kind) => !near.includes(kind) || !near.splice(near.indexOf(kind), 1));
+  });
+  const [kind] = lacks.sort((a, b) => a.length - b.length)[0];
+  return kind ? `no idle ${THINGS[kind].name} in reach` : "no lesson fits";
 }
 
 // ---- The ditto machine ------------------------------------------------------

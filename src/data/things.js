@@ -16,7 +16,6 @@ export const RULES = {
   catch: 64, // how near a throw has to land to be caught
   carry: 44, // how far a drawer or a stylus has to be pulled before letting go counts
   savor: 5400, // ticks a finished works is left afloat before a hand may sink it
-  fits: 55, // how far off its old place a contraption can be and still suit a lesson
   // The nth works to sink makes the tackle box this many times dearer. Works have
   // to keep getting bigger to stay ahead of it.
   priceStep: (n) => 5.5 + 0.5 * n,
@@ -37,7 +36,7 @@ export const THINGS = {
   exporter: { name: "Exporter", price: 5000, growth: 1.7, radius: 40, half: [39, 37], handle: { type: "flick", x: 0, y: 4, r: 27 }, tray: 8, wants: (good) => !good.flown, does: "Flick it toward something far away. The whole tray flies there, and the further a minnow has flown, the more it's worth.", gesture: "flick" },
   copier: { name: "Photocopier", price: 60000, growth: 1.7, radius: 39, half: [37, 38], handle: { type: "hold", x: 0, y: -6, r: 27 }, tray: 4, wants: (good) => !good.copied, does: "Hold the lid down. Each flash makes a paper copy of every minnow on the glass, at the same price but blank. Paper can be certified, never washed.", gesture: "hold" },
   box: { name: "Floating Tackle Box", price: 200, growth: 3, radius: 40, half: [40, 33], handle: { type: "carry", x: 0, y: 11, r: 27 }, tool: true, after: 1, does: "Pull the drawer and let go where you want it. It buys the last works you sank all over again, one piece at a time." },
-  school: { name: "Night School", price: 150, growth: 3, radius: 38, half: [37, 34], handle: { type: "scrub", x: 0, y: -4, r: 27 }, tool: true, after: 1, does: "Swing the bell from side to side. Each swing teaches one blank hand a lesson you gave another, if the same things are in the same places." },
+  school: { name: "Night School", price: 150, growth: 3, radius: 38, half: [37, 34], handle: { type: "scrub", x: 0, y: -4, r: 27 }, tool: true, after: 1, does: "Swing the bell from side to side. Each swing teaches one blank hand a lesson you gave another, if it can reach the same kinds of things." },
   ditto: { name: "Ditto Machine", price: 900, growth: 3, radius: 40, half: [39, 35], handle: { type: "carry", x: 0, y: -3, r: 27 }, tool: true, after: 2, does: "Drag the pen onto a works and let go. It makes the whole works again, lessons and all, for what the parts cost." },
 };
 export const SHOP_ORDER = ["mill", "stamp", "hand", "horn", "laundry", "exporter", "copier"];

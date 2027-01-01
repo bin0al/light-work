@@ -165,11 +165,16 @@ function hintFor(ui, game, keyboard, finger) {
   if (!hasRoom(game) && !readyGroups(game).length && (!has("mill") || hands.length < 2)) return keyboard ? "The pond is full. Delete puts something back." : "The pond is full. Drag something onto the tackle box to put it back.";
   if (hands.length && !tips.learned) return keyboard ? "Tab to the glove and press Space." : "Tap the glove. It wants to be shown something.";
   if (has("box") && !has("box").owner && !tips.pulled) return keyboard ? "Hold Space on the drawer, arrows aim, let go." : "Pull the drawer out and let go over open water.";
+  if (has("school")?.note?.startsWith("no idle")) return "A blank hand learns beside the kind of thing another hand knows.";
   if (has("school") && !has("school").owner && !tips.rung && hands.some((hand) => !hand.tape)) return keyboard ? "Hold Space on the bell. Blank hands are listening." : "Swing the bell. Blank hands are listening.";
   if (has("ditto") && !has("ditto").owner && !tips.dittoed) return keyboard ? "Hold Space on the pen, arrows aim, let go over a works." : "Drag the pen onto a works and let go.";
   const keeper = hands.find((hand) => hand.tape?.up && hand.tape.touches.some((touch) => touch.target === "lamp"));
   if (keeper && tips.lamp && !tips.kept && game.push?.by) return "To keep one up, tap its lamp.";
-  if (!tips.lamp && game.sunk.length && readyGroups(game).some(({ lamp }) => hands.some((hand) => !hand.tape && Math.hypot(hand.x - lamp.x, hand.y - lamp.y) <= RULES.lampReach))) return "A lamp has a brass rim. A hand can hold it, too.";
+  // Said for a while, then dropped. It's an idea, not an instruction.
+  if (!tips.lamp && (tips.lampSaid || 0) < 1200 && game.sunk.length && readyGroups(game).some(({ lamp }) => hands.some((hand) => !hand.tape && Math.hypot(hand.x - lamp.x, hand.y - lamp.y) <= RULES.lampReach))) {
+    tips.lampSaid = (tips.lampSaid || 0) + 1;
+    return "A lamp has a brass rim. A hand can hold it, too.";
+  }
   if (!tips.wound && hands.some((hand) => hand.tape && hand.spring <= 0)) return "It ran down. Turn the key on its back.";
   if (!game.sunk.length && readyGroups(game).length) return "Nothing here needs you. Hold the lamp to sink it. It will keep earning.";
   if (game.sunk.length === 1 && game.sunk[0].t < 900) return `Still earning down there. What you float next earns ×${works.multiplier}, and costs more.`;
@@ -184,7 +189,9 @@ export function learnTips(game) {
   for (const event of game.events) {
     if (["milled", "stamped", "tooted", "learned", "washed", "flung", "copied"].includes(event.type) && (event.who === "player" || event.type === "learned")) tips[event.type] = (tips[event.type] || 0) + 1;
     if (event.type === "picked") tips.picked = 1;
-    if (["pulled", "rung", "dittoed"].includes(event.type)) tips[event.type] = 1;
+    if (["pulled", "dittoed"].includes(event.type)) tips[event.type] = 1;
+    // A swing that taught nobody hasn't shown what the bell is for.
+    if (event.type === "schooled") tips.rung = 1;
     if (event.type === "learned" && game.works.things.some((thing) => thing.id === event.id && thing.tape?.touches.some((touch) => touch.target === "lamp"))) tips.lamp = 1;
     if (event.type === "kept") tips.kept = 1;
     if (event.type === "putback") tips.putback = 1;

@@ -12,6 +12,7 @@ Read this before writing engine code. Check anything uncertain against the docum
 ## How this project does things
 
 - `src/sim/` is pure logic: no DOM, no clock, no `Math.random`. It runs at 60 fixed ticks a second, in Node or the browser. All randomness comes from the seeded source in `src/sim/rng.js`.
+- `src/sim/works.js` knows contraptions and hands, but not money or lamps. Tools that spend money leave an order in `works.orders`, and `src/sim/crew.js` carries it out the same tick. `src/sim/room.js` finds water for a whole works.
 - `src/data/` holds fish, things to buy, and the numbers.
 - `src/render/` draws the state and never changes it. `src/ui.js` is the HTML layer: money, tackle box, journal, hints.
 - `src/main.js` owns the loop. Input events are queued and applied at the next tick.
@@ -28,3 +29,7 @@ Add one line each time something behaves differently than expected: what happene
 - Timings depend heavily on whether there's a GPU. With the processor slowed 4x, the `heap` checkpoint took about 74 ms a frame in software painting and about 16.5 ms with a GPU. `main.js` lowers the sharpness when frames stay slow, but nobody has seen that happen on a real device.
 - Two overlapping holes cut with one even-odd fill cancel out where they meet. Cut one from the clip and the other from the fill, as the lesson's spotlights do in `view.js`.
 - Measure a scrub by the distance between successive points, not from where it started: a stroke that begins in the middle of the board otherwise never counts.
+- A lamp's place is worked out again every ten ticks and can jump to the other side of a works when a neighbour moves. Anything that has to reach it goes by where it is now, never by where it was. `lampFor` leans toward hands that hold lamps.
+- Floating things are spaced by `apart` in `works.js`: bodies may overlap by a few units, handles never. Anything that places things has to ask it, or the nudge in `settle` moves them out of a hand's reach a second later.
+- A group can look finished while part of its order is still to come. `groups` joins things with the same `set` and waits for orders still open on a box.
+- The wait before a hand sinks something starts over when the game is loaded, because groups aren't saved.

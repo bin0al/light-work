@@ -2,6 +2,31 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2027-01-01: Everything automated repeats the last works that sank
+Why: the floating tackle box needs to know what to buy and where, and the night school needs to know what to teach. One pattern, made by the player and already finished once, answers both with no menu and nothing to set. Sinking something better changes what comes next.
+Rejected: a list to edit in the box, which is a menu chore; buying one kind over and over, which needs a box for every kind.
+To undo: `newLap` and `lessons` in `src/sim/crew.js`. Saves carry an unfinished order as `lap` on the box.
+
+## 2027-01-01: What works the pond itself stays afloat
+Why: the tools and the hands on them do their job at the surface, like the hand on the rod. If they could sink, the first finished works they touched would take them along. Anything they look after stays up too, because it would be lost without them.
+Rejected: letting them sink and go on working from below. That may be the ending, so it waits for milestone 4.
+To undo: `staysUp` in `src/sim/works.js`.
+
+## 2027-01-01: A hand leaves a finished works up for a minute and a half
+Why: sinking at once gave nobody time to enjoy it or stop it, and the pond never filled. A floating works earns several times what the last sunk one does, so those ninety seconds pay for its neighbours, and the crowd builds itself. The lamp's rim shows the wait. Tapping the lamp keeps that works up.
+Rejected: sinking only when the pond is full, which isn't what the hand was shown.
+To undo: `savor` in `src/data/things.js`.
+
+## 2027-01-01: A works bought or copied whole is priced as a set
+Why: normally each mill afloat makes the next one dearer. Counting only the set's own parts makes a copy cost what the original would today, so copying is how a pond gets crowded. Sinking still raises every price.
+Rejected: charging what the original cost back then, which makes old works nearly free to copy.
+To undo: `partPrice` in `src/sim/crew.js`.
+
+## 2027-01-01: A copied layout may bend to fit
+Why: an exact copy of a five-part works fits about twice, and then the pond is "full" while half of it is open water. Parts may shift, but only where every hand still reaches its handles and every minnow takes the same path. Strokes are never changed.
+Rejected: letting copies overlap, which hides handles; shoving the player's things aside.
+To undo: `layOut` in `src/sim/room.js`.
+
 ## 2027-01-01: A finger that holds still picks the thing up, handle and all
 Why: handles fill most of a machine, so the player kept missing the rim and working the handle or casting instead. Every gesture moves or is quick, which leaves holding still free. Near misses count too, and what's carried rises above the finger. Only for touch: a mouse hides nothing.
 The exception: holding is the Photocopier's job, so a finger slides off its lid instead. Lessons are left alone, because a pause there is part of the recording.
