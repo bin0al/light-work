@@ -157,8 +157,8 @@ function hintFor(ui, game, keyboard) {
   if (has("stamp")?.tray.length > 2 && !tips.stamped) return "Press the big button.";
   if (has("horn")?.tray.length > 2 && !tips.tooted) return "Pull the cord, then let go.";
   if (has("laundry")?.tray.length && !tips.washed) return keyboard ? "Tab to the brush, hold Space." : "Scrub the washboard, up and down.";
-  if (has("exporter")?.tray.length && !tips.flung) return keyboard ? "Hold Space, pick a target with the arrows, let go." : "Flick the dart toward something far away.";
-  if (has("copier")?.tray.length && !tips.copied) return "Press the lid and hold it down.";
+  if (has("exporter")?.tray.length && !tips.flung) return keyboard ? "Hold Space, pick a target with the arrows, let go." : "Flick the dart at something. Harder flies further.";
+  if (has("copier")?.tray.length && !tips.copied) return "Hold the Photocopier's brass lid down.";
   const hands = works.things.filter((thing) => thing.kind === "hand");
   if (!hasRoom(game) && !readyGroups(game).length && (!tips.putback || !has("mill") || hands.length < 2)) return keyboard ? "The pond is full. Delete puts something back." : "The pond is full. Drag something onto the tackle box to put it back.";
   if (hands.length && !tips.learned) return keyboard ? "Tab to the glove and press Space." : "Tap the glove. It wants to be shown something.";

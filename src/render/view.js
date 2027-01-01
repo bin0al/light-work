@@ -389,6 +389,16 @@ function paintFlow(c, view, game) {
     const both = view.links.some((other) => other.from === to && other.to === from);
     const bend = flies ? 0 : both ? 0.13 : 0;
     line(c, COLORS.cream, 2.5, (c) => (c.moveTo(from.x, from.y), c.quadraticCurveTo(mx - (to.y - from.y) * bend, my + (to.x - from.x) * bend - (flies ? 60 : 0), to.x, to.y)));
+    // An arrowhead halfway, clear of both contraptions.
+    const [ax, ay] = [mx - ((to.y - from.y) * bend) / 2, my + ((to.x - from.x) * bend) / 2 - (flies ? 30 : 0)];
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    c.save();
+    c.globalAlpha = Math.min(1, c.globalAlpha * 1.9);
+    c.setLineDash([]);
+    c.translate(ax, ay);
+    c.rotate(angle);
+    line(c, COLORS.cream, 3, (c) => (c.moveTo(-4, -6), c.lineTo(3, 0), c.lineTo(-4, 6)));
+    c.restore();
   }
   for (const thing of works.things) {
     if (!thing.aim || !(thing.trail || thing.dragged)) continue;
@@ -558,6 +568,7 @@ export function feed(view, game) {
     else if (type === "copied") ring(view, x, y, 52, 0.6);
     else if (type === "flung") ((view.shake = Math.max(view.shake, event.who === "player" ? 2.5 : 0)), ring(view, x, y, 58, 0.6));
     else if (type === "landed") event.wet ? (splash(view, x, y, 7), ring(view, x, y, 36, 0.8)) : ring(view, x, y, 30, 0.4);
+    else if (type === "toofar") pop(view, "out of its reach", x, y - 30, 14);
     else if (type === "putback") pop(view, `+${money(event.refund)}`, x, y, 17);
     else if (type === "tookrod") pop(view, "yours again", x + 44, y - 34, 14);
     else if (type === "plop") (ring(view, x, y, 46, 0.9), ring(view, x, y, 70, 0.5, 9), splash(view, x, y, 9));

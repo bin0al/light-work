@@ -556,3 +556,18 @@ test("anything dragged onto the tackle box goes back for what it cost", () => {
   while (game.works.things.length) putBack(game, game.works.things[0].id);
   assert.ok(Math.abs(game.money / before - 1) < 0.01, "nothing is gained or lost by changing your mind");
 });
+
+test("showing a hand something it can't reach says so, and doesn't end the lesson", () => {
+  const game = checkpoint("counter", 1);
+  const [hand] = of(game, "hand");
+  const [horn] = of(game, "horn");
+  const [laundry] = of(game, "laundry");
+  run(game, 3, () => ({ x: hand.x - 21, y: hand.y }));
+  lift(game, hand.x - 21, hand.y);
+  for (const far of [horn, laundry]) {
+    tickGame(game, [{ id: 1, down: true, ...handleOf(far) }]);
+    assert.ok(game.events.some((event) => event.type === "toofar"), far.kind);
+    lift(game, far.x, far.y);
+  }
+  assert.ok(game.lesson);
+});

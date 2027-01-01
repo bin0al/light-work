@@ -138,6 +138,7 @@ const sounds = {
   lesson: () => pluck(3, { base: 392, long: 0.35 }),
   learned: () => [3, 5, 7].forEach((step, i) => pluck(step, { base: 392, wait: i * 0.07, long: 0.4 })),
   unlearned: () => pluck(1, { base: 262, long: 0.25 }),
+  toofar: () => sounds.ownkey(),
   ownkey: () => tone(260, { to: 200, long: 0.12, loud: 0.1, type: "triangle" }),
   ready: () => [0, 4, 7, 9].forEach((step, i) => pluck(step, { base: 392, wait: i * 0.11, long: 1.2, loud: 0.1 })),
   sank: () => {

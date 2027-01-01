@@ -238,7 +238,8 @@ function pressInLesson(game, pointer) {
     endLesson(game);
     return startLesson(game, hit.thing.id);
   }
-  if (hit?.part === "handle" && inReach(hand, hit.thing) && !lesson.open) {
+  if (hit?.part === "handle" && !inReach(hand, hit.thing)) return void game.events.push({ type: "toofar", x: hit.thing.x, y: hit.thing.y });
+  if (hit?.part === "handle" && !lesson.open) {
     const thing = hit.thing;
     if (thing.holder !== null && thing.holder !== "player") letGo(works, thing, thing.holder);
     if (!grab(works, thing, "player", pointer.x, pointer.y)) return;
