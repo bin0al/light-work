@@ -404,7 +404,7 @@ const pushOf = (game, thing) => (game.push?.key.split(",").includes(String(thing
 function paintLanterns(c, view, game) {
   for (const group of readyGroups(game)) {
     const beat = Math.sin(view.tick * 0.07);
-    for (const thing of group.things) glow(c, thing.x, thing.y, 70, COLORS.lamp, 0.2 + beat * 0.04);
+    for (const thing of group.things) glow(c, thing.x, thing.y, 70, COLORS.lamp, (0.2 + beat * 0.04) * Math.min(1, 7 / group.things.length));
     const share = pushOf(game, group.things[0]);
     const { x } = group.lamp;
     const y = group.lamp.y + beat * 2 * (1 - share);

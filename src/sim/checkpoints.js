@@ -153,7 +153,7 @@ export const CHECKPOINTS = {
 export function checkpoint(name, seed) {
   if (!CHECKPOINTS[name]) throw new Error(`Unknown checkpoint "${name}". Known: ${Object.keys(CHECKPOINTS).join(", ")}`);
   const game = createGame(seed);
-  if (!["start", "shop", "saved", "chores"].includes(name)) game.tips = { milled: 1, stamped: 1, tooted: 1, learned: name === "hands" ? 0 : 1, wound: 1 };
+  if (!["start", "shop", "saved", "chores"].includes(name)) game.tips = { milled: 1, stamped: 1, tooted: 1, learned: name === "hands" ? 0 : 1, wound: 1, ...(name !== "counter" && { washed: 1, flung: 1, copied: 1 }) };
   tickGame(game, []);
   CHECKPOINTS[name](game);
   return game;
