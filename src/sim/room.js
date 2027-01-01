@@ -1,6 +1,7 @@
 // Finds room on the pond for a whole works. It goes down in its own shape if that fits
 // anywhere. Otherwise its parts shuffle closer or further apart, but only as far as every
-// hand can still reach what it was shown and every minnow still finds its way.
+// hand can still reach what it was shown and every minnow still finds its way. Beside other
+// works it prefers a spot where nobody's minnows go astray, if there is one.
 import { RULES } from "../data/things.js";
 import { apart, createWorks, handleOf, links, POND } from "./works.js";
 import { clamp, distance } from "./rng.js";
@@ -9,6 +10,7 @@ const STEP = 6;
 const WIDE = Math.floor((POND.right - POND.left) / STEP) + 1;
 const HIGH = Math.floor((POND.bottom - POND.top) / STEP) + 1;
 const BEND = 78; // how far a part may shift from its place
+const TRIES = [80, 6]; // how many spots to look at for one that leaves every path alone, whole and bent
 const cell = (x, y) => {
   const [i, j] = [Math.round((x - POND.left) / STEP), Math.round((y - POND.top) / STEP)];
   return i < 0 || j < 0 || i >= WIDE || j >= HIGH ? -1 : j * WIDE + i;
@@ -35,6 +37,26 @@ function paths(parts) {
   works.things = parts.map((part) => ({ ...part }));
   return links(works).map(({ from, to }) => `${from.id}>${to.id}`).sort().join();
 }
+// Whether a works laid here and everything already around it would keep their minnows to themselves.
+function keepsPaths(works, taken) {
+  const here = [...works.things.map((thing) => ({ ...thing, ...thing.glide })), ...taken.map((part, n) => ({ ...part, id: `t${n}` }))];
+  const before = paths(here);
+  return (laid) => {
+    const fresh = laid.map((part, n) => ({ ...part, id: `n${n}` }));
+    return paths([...here, ...fresh]) === [before, paths(fresh)].filter(Boolean).join().split(",").sort().join();
+  };
+}
+// The first of these that keeps every path as it was, or else simply the first.
+function pick(list, tries, fine) {
+  let first = null;
+  let n = 0;
+  for (const laid of list) {
+    if (fine(laid)) return laid;
+    first ||= laid;
+    if (++n >= tries) break;
+  }
+  return first;
+}
 
 // `parts` are measured from their middle. Returns them with their places on the pond, or null.
 export function layOut(works, parts, near, taken = []) {
@@ -58,8 +80,12 @@ export function layOut(works, parts, near, taken = []) {
   };
   // The map is a little coarse, so a place it likes is measured properly.
   const clear = (kind, x, y) => others.every((other) => apart({ kind, x, y }, other));
-  const asItIs = spots(STEP).find(([x, y]) => parts.every((part) => isOpen(part.kind, x + part.x, y + part.y)) && parts.every((part) => clear(part.kind, x + part.x, y + part.y)));
-  if (asItIs) return place(...asItIs);
+  const fine = keepsPaths(works, taken);
+  const whole = function* () {
+    for (const [x, y] of spots(STEP)) if (parts.every((part) => isOpen(part.kind, x + part.x, y + part.y)) && parts.every((part) => clear(part.kind, x + part.x, y + part.y))) yield place(x, y);
+  };
+  const asItIs = pick(whole(), TRIES[0], fine);
+  if (asItIs && fine(asItIs)) return asItIs;
 
   const needs = ties(parts);
   const wanted = paths(parts);
@@ -73,14 +99,17 @@ export function layOut(works, parts, near, taken = []) {
       return distance(hand.x, hand.y, handle.x, handle.y) <= RULES.reach - 5;
     });
   };
-  for (const [x, y] of spots(STEP * 3)) {
-    const laid = [];
-    const done = parts.every((part, n) => around.some(([dx, dy]) => {
-      // On the map's own points, where it's exact.
-      laid[n] = { ...part, x: snap(x + part.x + dx, POND.left), y: snap(y + part.y + dy, POND.top) };
-      return isOpen(part.kind, laid[n].x, laid[n].y) && suits(laid, n);
-    }));
-    if (done && paths(laid) === wanted) return laid;
-  }
-  return null;
+  const bent = function* () {
+    for (const [x, y] of spots(STEP * 3)) {
+      const laid = [];
+      const done = parts.every((part, n) => around.some(([dx, dy]) => {
+        // On the map's own points, where it's exact.
+        laid[n] = { ...part, x: snap(x + part.x + dx, POND.left), y: snap(y + part.y + dy, POND.top) };
+        return isOpen(part.kind, laid[n].x, laid[n].y) && suits(laid, n);
+      }));
+      if (done && paths(laid) === wanted) yield [...laid];
+    }
+  };
+  const other = pick(bent(), TRIES[1], fine);
+  return other && (fine(other) || !asItIs) ? other : asItIs;
 }

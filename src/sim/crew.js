@@ -70,8 +70,11 @@ function lessons(game) {
   for (const old of game.sunk.toReversed()) for (const hand of old.things) add(hand, old.things);
   return list;
 }
+// A piece of a works that's been ordered waits for its own hand. Once that hand has learned,
+// or if the player is ringing, anybody may have it.
+const spokenFor = (works, thing, who) => Boolean(thing.was) && (who !== "player" || works.things.some((hand) => hand.kind === "hand" && hand !== thing && hand.set === thing.set && !hand.tape));
 // Gives every touch of a lesson the matching thing here, or nothing if one is missing or taken.
-function suits(works, hand, { needs, of }) {
+function suits(works, hand, { needs, of }, who) {
   const ids = {};
   if (hand.was) {
     // Made from a works that sank: only its own old lesson will do, and only once everything in it is here.
@@ -88,7 +91,7 @@ function suits(works, hand, { needs, of }) {
     let best = null;
     for (const thing of works.things) {
       const owner = thing.owner && find(works, thing.owner);
-      if (thing === hand || thing.was || thing.kind !== need.kind || owner?.tape || Object.values(ids).includes(thing.id) || !inReach(hand, thing)) continue;
+      if (thing === hand || spokenFor(works, thing, who) || thing.kind !== need.kind || owner?.tape || Object.values(ids).includes(thing.id) || !inReach(hand, thing)) continue;
       const gap = distance(hand.x + need.x, hand.y + need.y, thing.x, thing.y);
       if (!best || gap < best.gap) best = { thing, gap };
     }
@@ -111,7 +114,7 @@ function ringSchool(game, school, { who }) {
   for (const hand of blank) {
     let best = null;
     for (const lesson of known) {
-      const match = suits(works, hand, lesson);
+      const match = suits(works, hand, lesson, who);
       // The lesson that leaves the least undone, then the one that fits best.
       const score = match && match.off - lesson.needs.length * 200;
       if (match && (!best || score < best.score)) best = { lesson, score, ids: match.ids };
@@ -123,15 +126,15 @@ function ringSchool(game, school, { who }) {
     game.events.push({ type: "schooled", id: hand.id, x: hand.x, y: hand.y, fromX: school.x, fromY: school.y, who });
     return "";
   }
-  return missing(works, blank[0], known);
+  return missing(works, blank, known, who);
 }
-// What the nearest blank hand would need beside it before it could learn anything.
-function missing(works, hand, known) {
+// What the blank hand closest to learning something is still without.
+function missing(works, blank, known, who) {
   if (!known.length) return "no lessons yet";
-  const lacks = known.map(({ needs }) => {
-    const near = works.things.filter((thing) => thing !== hand && !find(works, thing.owner)?.tape && inReach(hand, thing)).map((thing) => thing.kind);
+  const lacks = blank.flatMap((hand) => known.map(({ needs }) => {
+    const near = works.things.filter((thing) => thing !== hand && !spokenFor(works, thing, who) && !find(works, thing.owner)?.tape && inReach(hand, thing)).map((thing) => thing.kind);
     return needs.map((need) => need.kind).filter((kind) => !near.includes(kind) || !near.splice(near.indexOf(kind), 1));
-  });
+  }));
   const [kind] = lacks.sort((a, b) => a.length - b.length)[0];
   return kind ? `no idle ${THINGS[kind].name} in reach` : "no lesson fits";
 }

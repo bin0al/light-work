@@ -6,7 +6,7 @@ import { pack, unpack } from "../src/save.js";
 import { checkpoint, teach } from "../src/sim/checkpoints.js";
 import { preview, setPrice } from "../src/sim/crew.js";
 import { priceFor, putBack, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
-import { addThing, find, handleOf, isTended, keptShare, measure } from "../src/sim/works.js";
+import { addThing, find, handleOf, isTended, keptShare, links, measure } from "../src/sim/works.js";
 
 const press = (game, at, down = true) => tickGame(game, [{ id: 1, ...at, down }]);
 const rest = (game, ticks) => {
@@ -316,4 +316,46 @@ test("a blank hand put down beside the right kind of thing learns it, and until 
   assert.ok(pupil.tape);
   wind(game, pupil, 3);
   assert.ok(rest(game, 60 * 10).some((event) => event.type === "milled" && event.id === spare.id && event.who === pupil.id));
+});
+
+test("the bell teaches a hand to work something the drawer bought", () => {
+  const game = yard();
+  const [box] = of(game, "box");
+  const [school] = of(game, "school");
+  const loose = of(game, "hand").filter((hand) => !hand.tape);
+  const [bought] = carry(game, box, { x: 230, y: 400 }).filter((event) => event.type === "bought");
+  const mill = find(game.works, bought.id);
+  rest(game, 90);
+  // Show one hand the crank. The other is put down beside another mill from the drawer.
+  game.works.things = game.works.things.filter((thing) => thing !== box);
+  const [first, pupil] = loose;
+  Object.assign(first, { x: mill.x + 70, y: mill.y + 30 });
+  tapGlove(game, first);
+  const at = handleOf(mill);
+  for (let i = 0; i < 100; i++) press(game, { x: at.x + Math.cos(i / 5.4) * 20, y: at.y + Math.sin(i / 5.4) * 20 });
+  press(game, at, false);
+  endLesson(game);
+  assert.ok(first.tape);
+  const spare = Object.assign(addThing(game.works, "mill", 300, 330), { was: mill.was, set: 999 });
+  Object.assign(pupil, { x: 310, y: 400 });
+  swing(game, school, 1);
+  assert.ok(pupil.tape, school.note);
+  assert.equal(spare.owner, pupil.id);
+});
+
+test("a copy leaves the minnows around it on their way, when there's room to", () => {
+  for (const at of ["yard", "sunk"]) {
+    const game = checkpoint(at, 1);
+    game.money = 1e9;
+    for (let i = 0; i < 2; i++) {
+      const ditto = of(game, "ditto")[0] || addThing(game.works, "ditto", 340, 440);
+      const target = of(game, "stamp")[0] || addThing(game.works, "stamp", 100, 200);
+      const before = links(game.works).map(({ from, to }) => `${from.id}>${to.id}`);
+      if (game.works.things.length > 14) break;
+      carry(game, ditto, target);
+      rest(game, 120);
+      const after = links(game.works).map(({ from, to }) => `${from.id}>${to.id}`);
+      for (const path of before) assert.ok(after.includes(path), `${at}: ${path} still goes there`);
+    }
+  }
 });
