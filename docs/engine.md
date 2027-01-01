@@ -1,0 +1,23 @@
+# Engine notes: Light Work
+
+Read this before writing engine code. Check anything uncertain against the documentation for the exact versions below, not from memory.
+
+## Versions
+
+- Plain ES modules in the browser, with no build step and no libraries in the game
+- Playwright 1.66.1, development only, for `tools/harness/play`
+- Node 26.14 on the development machine
+- Documentation: https://developer.mozilla.org/docs/Web/API and https://playwright.dev/docs/api/class-page
+
+## How this project does things
+
+- `src/sim/` is pure logic: no DOM, no clock, no `Math.random`. It runs at 60 fixed ticks a second, in Node or the browser. All randomness comes from the seeded source in `src/sim/rng.js`.
+- `src/data/` holds fish, things to buy, and the numbers.
+- `src/render/` draws the state and never changes it. `src/ui.js` is the HTML layer: money, tackle box, journal, hints.
+- `src/main.js` owns the loop. Input events are queued and applied at the next tick.
+- The pond is always 400x720 units, scaled to fit, with spare water or bank drawn beyond it.
+- With `?harness` in the address the loop doesn't run by itself; the harness steps it through `window.__harness`. Nothing is saved or loaded in that mode unless asked.
+
+## Gotchas
+
+Add one line each time something behaves differently than expected: what happened, and what to do instead.
