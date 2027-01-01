@@ -151,7 +151,7 @@ function hintFor(ui, game, keyboard) {
   const hands = works.things.filter((thing) => thing.kind === "hand");
   if (hands.length && !tips.learned) return keyboard ? "Tab to the glove and press Space." : "Tap the glove. It wants to be shown something.";
   if (!tips.wound && hands.some((hand) => hand.tape && hand.spring <= 0)) return "It ran down. Turn the key on its back.";
-  if (!game.sunk.length && readyGroups(game).length) return "Nothing here needs you any more. Let it go.";
+  if (!game.sunk.length && readyGroups(game).length) return "Nothing here needs you. Let it go.";
   if (!game.sunk.length && (tips.wound || 0) > 40 && hands.length > 1) return "A hand can be shown a key, too.";
   return "";
 }
