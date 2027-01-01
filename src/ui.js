@@ -6,6 +6,7 @@ import { fishFromSide } from "./render/fish.js";
 import { portrait } from "./render/things.js";
 import { handOnRod } from "./sim/rodhand.js";
 import { inReach, rodInReach } from "./sim/works.js";
+import { lampHand } from "./sim/crew.js";
 import { buy, hasRoom, readyGroups, shopList, sunkRate } from "./sim/game.js";
 
 const $ = (id) => document.getElementById(id);
@@ -164,12 +165,15 @@ function hintFor(ui, game, keyboard, finger) {
   const hands = works.things.filter((thing) => thing.kind === "hand");
   if (!hasRoom(game) && !readyGroups(game).length && (!has("mill") || hands.length < 2)) return keyboard ? "The pond is full. Delete puts something back." : "The pond is full. Drag something onto the tackle box to put it back.";
   if (hands.length && !tips.learned) return keyboard ? "Tab to the glove and press Space." : "Tap the glove. It wants to be shown something.";
+  // The first works a hand is about to sink. There's a minute and a half to say so.
+  if (!tips.kept && (tips.keepSaid || 0) < 2400 && readyGroups(game).some((group) => !group.kept && lampHand(game, group))) {
+    tips.keepSaid = (tips.keepSaid || 0) + 1;
+    return keyboard ? "A hand will sink what's glowing. To keep it up, Tab to its lamp and tap Space." : "A hand will sink what's glowing. To keep it up, tap its lamp.";
+  }
   if (has("box") && !has("box").owner && !tips.pulled) return keyboard ? "Hold Space on the drawer, arrows aim, let go." : "Pull the drawer out and let go over open water.";
   if (has("school")?.note?.startsWith("no idle")) return "A blank hand learns beside the kind of thing another hand knows.";
   if (has("school") && !has("school").owner && !tips.rung && hands.some((hand) => !hand.tape)) return keyboard ? "Hold Space on the bell. Blank hands are listening." : "Swing the bell. Blank hands are listening.";
   if (has("ditto") && !has("ditto").owner && !tips.dittoed) return keyboard ? "Hold Space on the pen, arrows aim, let go over a works." : "Drag the pen onto a works and let go.";
-  const keeper = hands.find((hand) => hand.tape?.up && hand.tape.touches.some((touch) => touch.target === "lamp"));
-  if (keeper && tips.lamp && !tips.kept && game.push?.by) return "To keep one up, tap its lamp.";
   // Said for a while, then dropped. It's an idea, not an instruction.
   if (!tips.lamp && (tips.lampSaid || 0) < 1200 && game.sunk.length && readyGroups(game).some(({ lamp }) => hands.some((hand) => !hand.tape && Math.hypot(hand.x - lamp.x, hand.y - lamp.y) <= RULES.lampReach))) {
     tips.lampSaid = (tips.lampSaid || 0) + 1;
