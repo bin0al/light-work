@@ -77,10 +77,12 @@ export function layOut(works, parts, near, taken = []) {
   }
   const isOpen = (kind, x, y) => open[kind][cell(x, y)] === 1;
   const place = (x, y) => parts.map((part) => ({ ...part, x: x + part.x, y: y + part.y }));
+  // Always the same spots, only in a different order, so whether there's room at all never depends
+  // on where it was asked for.
   const spots = (step) => {
     const list = [];
     const from = { x: clamp(near.x, POND.left, POND.right), y: clamp(near.y, POND.top, POND.bottom) };
-    for (let y = POND.top + ((from.y - POND.top) % step); y <= POND.bottom; y += step) for (let x = POND.left + ((from.x - POND.left) % step); x <= POND.right; x += step) list.push([x, y, (x - from.x) ** 2 + (y - from.y) ** 2]);
+    for (let y = POND.top; y <= POND.bottom; y += step) for (let x = POND.left; x <= POND.right; x += step) list.push([x, y, (x - from.x) ** 2 + (y - from.y) ** 2]);
     return list.sort((a, b) => a[2] - b[2]);
   };
   // The map is a little coarse, so a place it likes is measured properly.
@@ -105,7 +107,7 @@ export function layOut(works, parts, near, taken = []) {
     });
   };
   const bent = function* () {
-    for (const [x, y] of spots(STEP * 3)) {
+    for (const [x, y] of spots(STEP * 2)) {
       const laid = [];
       const done = parts.every((part, n) => around.some(([dx, dy]) => {
         // On the map's own points, where it's exact.

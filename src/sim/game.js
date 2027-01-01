@@ -215,8 +215,9 @@ function thingAt(game, x, y, byThumb = false) {
     const gap = distance(x, y, handle.x, handle.y);
     if (gap <= handle.r + 4 && gap / handle.r < nearest) [best, nearest] = [{ thing, part: "handle" }, gap / handle.r];
     // A blank hand's glove has a brass ring around it, so it answers too, even beside somebody's handle.
+    // While it's being shown something, the handles are what matters.
     const reach = distance(x, y, thing.x - 20, thing.y) / 17;
-    if (thing.kind === "hand" && !thing.tape && reach <= 1 && reach < nearest) [best, nearest] = [{ thing, part: "body" }, reach];
+    if (thing.kind === "hand" && !thing.tape && game.lesson?.hand !== thing.id && reach <= 1 && reach < nearest) [best, nearest] = [{ thing, part: "body" }, reach];
   }
   if (best) return best;
   // Square tins can be picked up by their corners.

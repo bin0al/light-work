@@ -6,6 +6,7 @@ import { THINGS } from "../src/data/things.js";
 import { pack, unpack } from "../src/save.js";
 import { checkpoint, teach } from "../src/sim/checkpoints.js";
 import { preview, setPrice, tickLampHands } from "../src/sim/crew.js";
+import { layOut } from "../src/sim/room.js";
 import { priceFor, putBack, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
 import { addThing, find, handleOf, inReach, isTended, keptShare, links, measure } from "../src/sim/works.js";
 
@@ -490,11 +491,35 @@ test("tapping the middle of a blank hand's glove teaches that hand, even where i
     for (let i = 0; i < 3; i++) press(game, glove);
     press(game, glove, false);
     assert.equal(game.lesson?.hand, hand.id, kind);
-    // Tapping it again calls the lesson off, and the handle still answers in its own middle.
-    for (let i = 0; i < 3; i++) press(game, glove);
-    press(game, glove, false);
-    assert.equal(game.lesson, null);
-    press(game, handle);
+    // Now that it's watching, the handle answers all the way to its edge, and is what gets recorded.
+    press(game, glove);
     assert.equal(other.holder, "player", kind);
+    press(game, glove, false);
+    assert.equal(game.lesson?.hand, hand.id, kind);
   }
+});
+
+test("whether there's room doesn't depend on where the drawer is pulled, or on having looked before", () => {
+  let [fits, full] = [0, 0];
+  for (const extra of [0, 3, 5, 7, 9]) {
+    const game = yard();
+    const [box] = of(game, "box");
+    for (let i = 0; i < extra; i++) addThing(game.works, "stamp", 60 + (i % 4) * 95, 130 + Math.floor(i / 4) * 300);
+    rest(game, 120);
+    const answers = new Set();
+    const parts = game.sunk[0].things;
+    for (let x = 50; x <= 350; x += 50) for (let y = 125; y <= 515; y += 65) answers.add(Boolean(layOut(game.works, parts, { x, y })));
+    assert.equal(answers.size, 1, `${extra} more things`);
+    const [room] = answers;
+    room ? fits++ : full++;
+    // Dragged all over the pond with the ghost looking the whole way, it still says the same.
+    const from = handleOf(box);
+    press(game, from);
+    for (let i = 0; i < 60; i++) {
+      press(game, { x: 60 + i * 4.5, y: 130 + ((i * 37) % 380) });
+      const plan = preview(game, box);
+      if (plan) assert.equal(plan.why !== "no gap big enough", room);
+    }
+  }
+  assert.ok(fits && full, `${fits} with room, ${full} without`);
 });
