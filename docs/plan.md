@@ -1,6 +1,8 @@
 # Plan: Light Work
 
-The `## Now
+The `## Now` section is loaded into every session. Keep it accurate and under about 40 lines.
+
+## Now
 
 **Milestone 3: hands for the hands**
 
