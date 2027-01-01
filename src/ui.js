@@ -5,7 +5,7 @@ import { money } from "./format.js";
 import { fishFromSide } from "./render/fish.js";
 import { portrait } from "./render/things.js";
 import { handOnRod } from "./sim/rodhand.js";
-import { inReach, rodInReach } from "./sim/works.js";
+import { holdsLamps, inReach, rodInReach } from "./sim/works.js";
 import { lampHand } from "./sim/crew.js";
 import { buy, hasRoom, readyGroups, shopList, sunkRate } from "./sim/game.js";
 
@@ -175,6 +175,8 @@ function hintFor(ui, game, keyboard, finger) {
   if (hands.some((hand) => hand.tape?.touches.some(({ target }) => works.things.some((thing) => thing.id === target && !thing.dragged && !thing.glide && !inReach(hand, thing))))) return "A hand can't reach what it was shown. Move them closer.";
   if (has("school")?.note?.startsWith("no idle")) return "A blank hand learns beside the kind of thing another hand knows.";
   if (has("school") && !has("school").owner && !tips.rung && hands.some((hand) => !hand.tape)) return keyboard ? "Hold Space on the bell. Blank hands are listening." : "Swing the bell. Blank hands are listening.";
+  // Lit for a while, with a hand that holds lamps about, but not within its reach.
+  if (readyGroups(game).some((group) => !group.kept && game.tick - group.since > 1800 && !lampHand(game, group)) && holdsLamps(works).length) return "That hand can't reach this lamp. Hold it yourself.";
   if (["box", "ditto"].some((kind) => has(kind)?.note === "no gap big enough") && (tips.gapSaid || 0) < 1800) {
     tips.gapSaid = (tips.gapSaid || 0) + 1;
     return "It needs a wider gap. Move something over.";

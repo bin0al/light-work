@@ -2,6 +2,11 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2027-01-01: A hand waits rather than order something nobody can sink
+Why: two works ordered side by side ran together, their one lamp hung out of the lamp hand's reach, and the pond jammed for good. While a hand has a lamp to see to, orders made by hands only go where the lamp of everything they'd join stays in reach; otherwise the box says "waiting for room". The player can still put things anywhere.
+Rejected: only ordering where nothing touches, which never jams but floats one works at a time, so the pond never fills.
+To undo: `picky` in `src/sim/room.js`.
+
 ## 2027-01-01: A repeated works always costs about two minutes of what has sunk
 Why: left alone, a pond of hands waited longer after every sinking, and with a five-part works it sat empty for 15 minutes at a time. Now a works that was bought or copied whole raises prices only until the next copy costs `pace` seconds of income, never more than the usual step. Every size settles into the same steady pace, and nothing runs away. What the player builds by hand still costs the full step, and a bigger one still multiplies by more.
 Rejected: capping the step at a share of the parts (0.8 to 0.95), which sped up forever and left small works stalling; that was live for an hour.

@@ -17,39 +17,44 @@ const short = (game, price) => `${money(Math.ceil(price - game.money))} short`;
 const promised = (game) => game.works.things.flatMap(({ lap }) => (lap ? lap.parts.slice(lap.next) : []));
 
 // Either the pond holds no more things, or there's nowhere wide enough.
-function tooFull(game, parts) {
+function tooFull(game, parts, tool) {
   const left = roomLeft(game) - promised(game).length;
+  if (parts <= left && tool.waits) return "waiting for room";
   return parts <= left ? "no gap big enough" : left > 0 ? `only ${left} more will float` : "nothing more will float";
 }
 
 // Looking for room takes a while, so a pond found full isn't searched again until it changes.
-function search(game, tool, parts, near) {
+function search(game, tool, parts, near, who) {
   const taken = promised(game);
   if (parts.length > roomLeft(game) - taken.length) return null;
-  const look = [...game.works.things.map((thing) => `${Math.round(thing.x)},${Math.round(thing.y)}`), taken.length, parts.map((part) => part.id)].join();
+  // While a works is waiting to be sunk by a hand, another hand would rather wait for its water than
+  // put something where nobody could reach the lamp.
+  const picky = who === "hand" && readyGroups(game).some((group) => !group.kept && lampHand(game, group));
+  const look = [picky, ...game.works.things.map((thing) => `${Math.round(thing.x)},${Math.round(thing.y)}`), taken.length, parts.map((part) => part.id)].join();
   if (tool.full === look) return null;
-  const laid = layOut(game.works, parts, near, taken);
+  const laid = layOut(game.works, parts, near, taken, picky);
   tool.full = laid ? null : look;
+  tool.waits = picky && !laid;
   return laid;
 }
 
 // ---- The floating tackle box ------------------------------------------------
 
 // The newest finished works that fits, laid around the spot where the drawer was let go.
-function newLap(game, box, near) {
+function newLap(game, box, near, who) {
   if (!game.sunk.length) return { why: "nothing has sunk yet" };
   const old = game.sunk.findLast((works) => works.things.length <= roomLeft(game) - promised(game).length);
-  const laid = old && search(game, box, old.things.toSorted((a, b) => a.id - b.id), near);
-  return laid ? { lap: { parts: laid.map(({ id, kind, x, y }) => ({ id, kind, x, y })), next: 0, set: game.works.nextId } } : { why: tooFull(game, game.sunk.at(-1).things.length) };
+  const laid = old && search(game, box, old.things.toSorted((a, b) => a.id - b.id), near, who === "player" ? who : "hand");
+  return laid ? { lap: { parts: laid.map(({ id, kind, x, y }) => ({ id, kind, x, y })), next: 0, set: game.works.nextId } } : { why: tooFull(game, game.sunk.at(-1).things.length, box) };
 }
 function orderBox(game, box, { who, x, y }) {
-  const { lap, why } = box.lap ? { lap: box.lap } : newLap(game, box, { x, y });
+  const { lap, why } = box.lap ? { lap: box.lap } : newLap(game, box, { x, y }, who);
   if (!lap) return why;
   // A hand saves up for the whole works before it starts. The player can go piece by piece.
   const price = partPrice(game, lap.parts, lap.next);
   const needed = who === "player" || lap.next ? price : setPrice(game, lap.parts);
   if (game.money < needed) return short(game, needed);
-  if (!roomLeft(game)) return tooFull(game, 1);
+  if (!roomLeft(game)) return tooFull(game, 1, box);
   const part = lap.parts[lap.next];
   const thing = deliver(game, part.kind, part.x, part.y, price, game.events);
   // It knows which old part it stands in for, so the night school can tell what to teach it.
@@ -169,8 +174,8 @@ function dittoPlan(game, ditto, who, x, y) {
   const parts = who === "player" ? trace(game.works, x, y, ditto) : ditto.pattern;
   if (!parts) return { why: "nothing there to copy" };
   const price = setPrice(game, parts);
-  const laid = search(game, ditto, parts, { x, y });
-  return { parts, price, laid, why: laid ? (game.money < price ? short(game, price) : "") : tooFull(game, parts.length) };
+  const laid = search(game, ditto, parts, { x, y }, who === "player" ? who : "hand");
+  return { parts, price, laid, why: laid ? (game.money < price ? short(game, price) : "") : tooFull(game, parts.length, ditto) };
 }
 function orderDitto(game, ditto, { who, x, y }) {
   const { parts, laid, why } = dittoPlan(game, ditto, who, x, y);
@@ -221,7 +226,7 @@ export function preview(game, tool) {
     const { parts, price, laid, why } = dittoPlan(game, tool, tool.holder === "player" ? "player" : "hand", x, y);
     return { from: parts, parts: laid, price, why, next: null };
   }
-  const { lap, why } = tool.lap ? { lap: tool.lap } : newLap(game, tool, { x, y });
+  const { lap, why } = tool.lap ? { lap: tool.lap } : newLap(game, tool, { x, y }, tool.holder);
   if (!lap) return { why };
   const price = partPrice(game, lap.parts, lap.next);
   return { parts: lap.parts, next: lap.next, price, why: game.money < price ? short(game, price) : "" };

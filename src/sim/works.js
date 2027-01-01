@@ -510,15 +510,15 @@ export const holdsLamps = (works) => works.things.filter((thing) => thing.tape?.
 export function lampFor(works, group, lamps = []) {
   let best = null;
   const keepers = holdsLamps(works);
+  const handles = works.things.map((thing) => ({ handle: handleOf(thing), glove: thing.kind === "hand" && { x: thing.x - 20, y: thing.y } }));
   for (let y = POND.top - 10; y <= POND.bottom + 30; y += 8) {
     for (let x = POND.left - 10; x <= POND.right + 10; x += 8) {
-      const clear = works.things.every((thing) => {
-        const handle = handleOf(thing);
-        return distance(x, y, handle.x, handle.y) > handle.r + 32 && (thing.kind !== "hand" || distance(x, y, thing.x - 20, thing.y) > 46);
-      });
+      if (best && distance(x, y, group.x, group.y) >= best.gap) continue;
       const near = !keepers.length || keepers.some((hand) => distance(x, y, hand.x, hand.y) < RULES.lampReach - 6);
       const gap = distance(x, y, group.x, group.y) + (near ? 0 : 80);
-      if (clear && lamps.every((lamp) => distance(x, y, lamp.x, lamp.y) > 58) && (!best || gap < best.gap)) best = { x, y, gap };
+      if (best && gap >= best.gap) continue;
+      const clear = handles.every(({ handle, glove }) => distance(x, y, handle.x, handle.y) > handle.r + 32 && (!glove || distance(x, y, glove.x, glove.y) > 46));
+      if (clear && lamps.every((lamp) => distance(x, y, lamp.x, lamp.y) > 58)) best = { x, y, gap };
     }
   }
   return best || { x: group.x, y: group.y };

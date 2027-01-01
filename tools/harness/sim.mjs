@@ -87,7 +87,7 @@ function* work(game, thing, turns = 1, mine = []) {
   }
   yield* rest(9);
 }
-const bot = { seed: 1 };
+const bot = { seed: 1, run: 1 };
 
 function* fishOnce(game, stubborn) {
   const { fishing } = game;
@@ -169,7 +169,10 @@ function* showLamp(game, hand, helper) {
   yield* work(game, helper, 2);
   while (game.lesson) yield null;
 }
-function* crew(game) {
+// Where the crew's hand for the lamps sits and where the drawer is pulled to. Each seed sets up differently.
+const CREWS = [[200, 420, 200, 318], [200, 420, 200, 250], [200, 420, 150, 318], [210, 410, 200, 318], [190, 400, 200, 318], [200, 420, 200, 360]];
+function* crew(game, seed) {
+  const [keepX, keepY, spotX, spotY] = CREWS[(seed - 1) % CREWS.length];
   const [first] = readyGroups(game);
   for (let i = 0; i < 70; i++) yield first.lamp;
   yield* rest(120);
@@ -178,8 +181,8 @@ function* crew(game) {
   const school = yield* fetch(game, "school", 58, 516);
   const box = yield* fetch(game, "box", 193, 516);
   const buyer = yield* fetch(game, "hand", 125, 455);
-  const keeper = yield* fetch(game, "hand", 200, 420);
-  const spot = { x: 200, y: 318 };
+  const keeper = yield* fetch(game, "hand", keepX, keepY);
+  const spot = { x: spotX, y: spotY };
   do {
     yield* work(game, box, spot);
     yield* rest(30);
@@ -233,7 +236,7 @@ function* script(name, game) {
     for (;;) yield* fishOnce(game);
   }
   if (name === "crew" || name === "ditto") {
-    yield* name === "crew" ? crew(game) : copycat(game);
+    yield* name === "crew" ? crew(game, bot.run) : copycat(game);
     // From here on, nobody touches anything.
     bot.off = true;
     for (;;) yield null;
@@ -247,6 +250,7 @@ function playOne(name, seed, minutes) {
   bot.off = false;
   game.tips = { milled: 1, stamped: 1, tooted: 1, learned: 1, wound: 1, washed: 1, flung: 1, copied: 1 };
   bot.seed = seed * 7919;
+  bot.run = seed;
   const moves = script(name, game);
   const firsts = {};
   const sinks = [];

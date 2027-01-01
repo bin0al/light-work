@@ -470,8 +470,14 @@ function paintCarried(c, view, game, tended) {
     const handle = handleOf(tool);
     const mine = tool.holder === "player";
     if (mine) {
-      // Worked out afresh every few ticks, however many of them go by between two pictures.
-      if (!view.plan || view.tick - view.planned >= 4) ((view.plan = preview(game, tool) || {}), (view.planned = view.tick));
+      // Worked out afresh every few ticks, however many of them go by between two pictures, and less
+      // often on a phone that takes long over it.
+      if (!view.plan || view.tick - view.planned >= view.rest) {
+        const began = performance.now();
+        view.plan = preview(game, tool) || {};
+        view.planned = view.tick;
+        view.rest = Math.max(4, Math.min(15, Math.round((performance.now() - began) / 4)));
+      }
       const { from, parts, next, price, why } = view.plan;
       for (const { id } of from || []) {
         const thing = find(game.works, id);
