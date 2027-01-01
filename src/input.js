@@ -1,6 +1,6 @@
 // Turns fingers, the mouse and the keyboard into one list of pointers for the game.
 // With the keyboard, a stand-in finger works whatever has the focus.
-import { RULES, THINGS } from "./data/things.js";
+import { THINGS } from "./data/things.js";
 import { nudge, readyGroups } from "./sim/game.js";
 import { find, handleOf, inReach } from "./sim/works.js";
 import { HOME, WATER } from "./sim/fishing.js";
@@ -116,6 +116,5 @@ export function readPointers(input, game) {
     pointers.push({ id: "keys", x, y, down: true });
   } else if (input.working) pointers.push({ id: "keys", ...input.last, down: false });
   input.working = press;
-  void RULES;
   return pointers;
 }

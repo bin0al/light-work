@@ -1,6 +1,6 @@
 // The contraptions. Handles are brass while they need the player and plain tin once tended.
 import { RULES } from "../data/things.js";
-import { box, circle, COLORS, ellipse, glow, INK, line, poly, shape, shine } from "./ink.js";
+import { baked, box, circle, COLORS, ellipse, glow, INK, line, poly, shape, shine } from "./ink.js";
 
 const metal = (tended) => (tended ? COLORS.tin : COLORS.brass);
 
@@ -9,9 +9,11 @@ export function minnow(c, x, y, angle, stamped, size = 1) {
   c.translate(x, y);
   c.rotate(angle);
   c.scale(size, size);
-  shape(c, COLORS.red, poly([-4, 0], [-10, -4], [-10, 4]), 1.4);
-  shape(c, stamped ? COLORS.cream : "#8aa0a8", ellipse(1, 0, 7, 3.6), 1.4);
-  if (stamped) line(c, COLORS.red, 1.5, (c) => (c.moveTo(-1, -0.5), c.lineTo(1, 1.5), c.lineTo(4, -2)));
+  baked(c, `minnow${Boolean(stamped)}`, 13, (c) => {
+    shape(c, COLORS.red, poly([-4, 0], [-10, -4], [-10, 4]), 1.4);
+    shape(c, stamped ? COLORS.cream : "#8aa0a8", ellipse(1, 0, 7, 3.6), 1.4);
+    if (stamped) line(c, COLORS.red, 1.5, (c) => (c.moveTo(-1, -0.5), c.lineTo(1, 1.5), c.lineTo(4, -2)));
+  });
   c.restore();
 }
 
@@ -24,12 +26,12 @@ function shadow(c, r) {
   c.fill();
   c.restore();
 }
-function rivets(c, points) {
-  for (const [x, y] of points) shape(c, "rgba(7,26,32,.55)", circle(x, y, 1.5), 0);
-}
 function lamps(c, points, tended, tick) {
   for (const [x, y] of points) {
-    shape(c, tended ? COLORS.lamp : "#35494d", circle(x, y, 3), 1.6);
+    c.save();
+    c.translate(x, y);
+    baked(c, `lamp${tended}`, 6, (c) => shape(c, tended ? COLORS.lamp : "#35494d", circle(0, 0, 3), 1.6));
+    c.restore();
     if (tended) glow(c, x, y, 13, COLORS.lamp, 0.45 + 0.1 * Math.sin(tick * 0.06 + x));
   }
 }
@@ -39,66 +41,82 @@ function trayOf(c, thing, x, y, columns, stamped) {
 
 const draw = {
   mill(c, thing, tended, tick) {
-    shadow(c, 42);
-    shape(c, COLORS.blue, box(-41, -29, 82, 58, 13));
-    shape(c, COLORS.cream, box(-37, -25, 17, 50, 7), 1.6);
-    c.save();
-    c.translate(-28.5, 0);
-    minnow(c, 0, -13, -1.57, false, 0.85);
-    minnow(c, 0, 12, -1.57, false, 0.85);
-    c.restore();
-    shape(c, "#36505d", circle(15, 0, 25));
-    for (let i = 0; i < 8; i++) line(c, "rgba(7,26,32,.4)", 2, (c) => (c.moveTo(15 + Math.cos(i * 0.785 + thing.angle * 0.5) * 9, Math.sin(i * 0.785 + thing.angle * 0.5) * 9), c.lineTo(15 + Math.cos(i * 0.785 + thing.angle * 0.5) * 20, Math.sin(i * 0.785 + thing.angle * 0.5) * 20)));
+    baked(c, "mill", 56, (c) => {
+      shadow(c, 42);
+      shape(c, COLORS.blue, box(-41, -29, 82, 58, 13));
+      shape(c, COLORS.cream, box(-37, -25, 17, 50, 7), 1.6);
+      c.save();
+      c.translate(-28.5, 0);
+      minnow(c, 0, -13, -1.57, false, 0.85);
+      minnow(c, 0, 12, -1.57, false, 0.85);
+      c.restore();
+      shape(c, "#36505d", circle(15, 0, 25));
+      shine(c, (c) => (c.moveTo(-10, -25), c.lineTo(28, -25)));
+    });
+    line(c, "rgba(7,26,32,.4)", 2, (c) => {
+      for (let i = 0; i < 8; i++) {
+        const [x, y] = [Math.cos(i * 0.785 + thing.angle * 0.5), Math.sin(i * 0.785 + thing.angle * 0.5)];
+        c.moveTo(15 + x * 9, y * 9);
+        c.lineTo(15 + x * 20, y * 20);
+      }
+    });
     const [kx, ky] = [15 + Math.cos(thing.angle) * 20, Math.sin(thing.angle) * 20];
     line(c, INK, 10, (c) => (c.moveTo(15, 0), c.lineTo(kx, ky)));
     line(c, metal(tended), 5.5, (c) => (c.moveTo(15, 0), c.lineTo(kx, ky)));
     shape(c, metal(tended), circle(15, 0, 5));
     shape(c, metal(tended), circle(kx, ky, 9.5));
     shine(c, (c) => c.arc(kx, ky, 6, 3.6, 5));
-    shine(c, (c) => (c.moveTo(-10, -25), c.lineTo(28, -25)));
     lamps(c, [[-41 + 6, 29], [36, 29]], tended, tick);
   },
   stamp(c, thing, tended, tick) {
-    shadow(c, 38);
-    shape(c, COLORS.red, circle(0, 0, 37));
-    line(c, COLORS.cream, 2.5, (c) => c.arc(0, 0, 31.5, 0.5, 2.64));
-    shape(c, "#5f322c", box(-29, 14, 58, 19, 6), 2);
+    baked(c, "stamp", 52, (c) => {
+      shadow(c, 38);
+      shape(c, COLORS.red, circle(0, 0, 37));
+      line(c, COLORS.cream, 2.5, (c) => c.arc(0, 0, 31.5, 0.5, 2.64));
+      shape(c, "#5f322c", box(-29, 14, 58, 19, 6), 2);
+      shape(c, "#6f3a32", circle(0, -10, 23), 2);
+      shape(c, "rgba(7,26,32,.5)", circle(2, -5, 18), 0);
+    });
     trayOf(c, thing, -19, 20, 4, false);
-    shape(c, "#6f3a32", circle(0, -10, 23), 2);
     const down = thing.press ? 1 : 0;
-    shape(c, "rgba(7,26,32,.5)", circle(2, -5, 18), 0);
     c.save();
     c.translate(0, -12 + down * 5);
     c.scale(1 - down * 0.1, 1 - down * 0.1);
-    shape(c, metal(tended), circle(0, 0, 18));
-    shape(c, null, circle(0, 0, 12), 1.5, "rgba(7,26,32,.4)");
-    line(c, "rgba(7,26,32,.65)", 3, (c) => (c.moveTo(-5, 0), c.lineTo(-1, 4.5), c.lineTo(6, -5)));
-    shine(c, (c) => c.arc(0, 0, 14.5, 3.5, 4.7));
+    baked(c, `button${tended}`, 22, (c) => {
+      shape(c, metal(tended), circle(0, 0, 18));
+      shape(c, null, circle(0, 0, 12), 1.5, "rgba(7,26,32,.4)");
+      line(c, "rgba(7,26,32,.65)", 3, (c) => (c.moveTo(-5, 0), c.lineTo(-1, 4.5), c.lineTo(6, -5)));
+      shine(c, (c) => c.arc(0, 0, 14.5, 3.5, 4.7));
+    });
     c.restore();
     lamps(c, [[-31, -20], [31, -20]], tended, tick);
   },
   horn(c, thing, tended, tick) {
-    shadow(c, 42);
     const blare = Math.max(0, 1 - thing.rest / 16);
-    shape(c, COLORS.cream, box(-40, -14, 80, 44, 14));
-    shape(c, COLORS.blue, box(-40, 2, 80, 28, 12), 2);
+    baked(c, "horn", 58, (c) => {
+      shadow(c, 42);
+      shape(c, COLORS.cream, box(-40, -14, 80, 44, 14));
+      shape(c, COLORS.blue, box(-40, 2, 80, 28, 12), 2);
+    });
     // A gramophone flower, seen from the front.
     c.save();
     c.translate(0, -15);
     c.scale(1 + blare * 0.2, 1 + blare * 0.2);
-    shape(c, COLORS.red, (c) => {
-      for (let i = 0; i <= 64; i++) {
-        const angle = (i / 64) * Math.PI * 2;
-        const r = 23.5 + Math.abs(Math.sin(angle * 4)) * 3.5;
-        if (i) c.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
-        else c.moveTo(r, 0);
-      }
-      c.closePath();
+    baked(c, "flower", 30, (c) => {
+      shape(c, COLORS.red, (c) => {
+        for (let i = 0; i <= 64; i++) {
+          const angle = (i / 64) * Math.PI * 2;
+          const r = 23.5 + Math.abs(Math.sin(angle * 4)) * 3.5;
+          if (i) c.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+          else c.moveTo(r, 0);
+        }
+        c.closePath();
+      });
+      for (let i = 0; i < 8; i++) line(c, "rgba(7,26,32,.4)", 1.8, (c) => (c.moveTo(Math.cos(i * 0.785) * 10, Math.sin(i * 0.785) * 10), c.lineTo(Math.cos(i * 0.785) * 22, Math.sin(i * 0.785) * 22)));
+      shape(c, null, circle(0, 0, 16), 1.6, COLORS.cream);
+      shape(c, "#3a1c18", circle(0, 0, 9), 2);
+      shine(c, (c) => c.arc(0, 0, 20, 3.7, 4.6));
     });
-    for (let i = 0; i < 8; i++) line(c, "rgba(7,26,32,.4)", 1.8, (c) => (c.moveTo(Math.cos(i * 0.785) * 10, Math.sin(i * 0.785) * 10), c.lineTo(Math.cos(i * 0.785) * 22, Math.sin(i * 0.785) * 22)));
-    shape(c, null, circle(0, 0, 16), 1.6, COLORS.cream);
-    shape(c, "#3a1c18", circle(0, 0, 9), 2);
-    shine(c, (c) => c.arc(0, 0, 20, 3.7, 4.6));
     c.restore();
     trayOf(c, thing, -31, 12, 5, true);
     const angle = thing.pullAngle ?? Math.PI / 2;
@@ -110,39 +128,45 @@ const draw = {
     lamps(c, [[-35, -8], [35, -8]], tended, tick);
   },
   hand(c, thing, tended, tick) {
-    shadow(c, 30);
-    shape(c, COLORS.cream, circle(0, 0, 29));
-    shape(c, COLORS.blue, (c) => c.arc(0, 0, 29, 1.9, 4.38), 2);
+    baked(c, "hand", 46, (c) => {
+      shadow(c, 30);
+      shape(c, COLORS.cream, circle(0, 0, 29));
+      shape(c, COLORS.blue, (c) => c.arc(0, 0, 29, 1.9, 4.38), 2);
+      shape(c, "#36505d", circle(14, 0, 17.5), 2);
+    });
     // The spring, as a ring that empties.
     const share = thing.spring / RULES.springMax;
-    shape(c, "#36505d", circle(14, 0, 17.5), 2);
     if (share > 0) line(c, tended ? COLORS.lamp : share < 0.25 ? COLORS.coral : COLORS.cream, 3.5, (c) => c.arc(14, 0, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * share));
     c.save();
     c.translate(14, 0);
     c.rotate(thing.angle);
-    for (const s of [-1, 1]) shape(c, metal(tended), ellipse(s * 7, 0, 6.2, 5), 2.2);
-    for (const s of [-1, 1]) shape(c, "#36505d", circle(s * 7.4, 0, 1.8), 1);
-    shape(c, metal(tended), circle(0, 0, 3.4), 1.8);
+    baked(c, `key${tended}`, 16, (c) => {
+      for (const s of [-1, 1]) shape(c, metal(tended), ellipse(s * 7, 0, 6.2, 5), 2.2);
+      for (const s of [-1, 1]) shape(c, "#36505d", circle(s * 7.4, 0, 1.8), 1);
+      shape(c, metal(tended), circle(0, 0, 3.4), 1.8);
+    });
     c.restore();
     lamps(c, [[0, 27]], tended, tick);
   },
 };
 
 // A white glove on a springy arm. `grip` closes the fingers.
-export function glove(c, x, y, angle, grip, size = 1, tone = "#fbf5e6") {
+export function glove(c, x, y, angle, grip) {
   c.save();
   c.translate(x, y);
   c.rotate(angle);
-  c.scale(size, size);
-  const reach = grip ? 7 : 14;
-  for (let i = 0; i < 4; i++) {
-    const fy = -9 + i * 6;
-    shape(c, tone, box(1, fy - 3.4, reach + (i === 1 || i === 2 ? 3 : 0), 6.8, 3.4), 2);
-  }
-  shape(c, tone, (c) => c.ellipse(1, 12, 4, 7.5, grip ? 1.1 : 0.5, 0, 7), 2);
-  shape(c, tone, box(-12, -11.5, 18, 23, 8), 2);
-  shape(c, tone, box(-17, -9.5, 7, 19, 3.5), 2);
-  for (const s of [-4, 0, 4]) line(c, "rgba(7,26,32,.55)", 1.3, (c) => (c.moveTo(-6, s), c.lineTo(0, s)));
+  const tone = "#fbf5e6";
+  baked(c, `glove${grip}`, 26, (c) => {
+    const reach = grip ? 7 : 14;
+    for (let i = 0; i < 4; i++) {
+      const fy = -9 + i * 6;
+      shape(c, tone, box(1, fy - 3.4, reach + (i === 1 || i === 2 ? 3 : 0), 6.8, 3.4), 2);
+    }
+    shape(c, tone, (c) => c.ellipse(1, 12, 4, 7.5, grip ? 1.1 : 0.5, 0, 7), 2);
+    shape(c, tone, box(-12, -11.5, 18, 23, 8), 2);
+    shape(c, tone, box(-17, -9.5, 7, 19, 3.5), 2);
+    for (const s of [-4, 0, 4]) line(c, "rgba(7,26,32,.55)", 1.3, (c) => (c.moveTo(-6, s), c.lineTo(0, s)));
+  });
   c.restore();
 }
 
@@ -162,7 +186,7 @@ export function arm(c, hand, tick) {
     c.setLineDash([]);
   }
   const asleep = !hand.tape || hand.spring <= 0;
-  glove(c, x, y + (asleep ? Math.sin(tick * 0.04 + hand.id) * 1.2 : 0), angle, Boolean(hand.gripping), 1);
+  glove(c, x, y + (asleep ? Math.sin(tick * 0.04 + hand.id) * 1.2 : 0), angle, Boolean(hand.gripping));
   if (!hand.tape) {
     // A blank hand wants to be shown something.
     line(c, COLORS.brass, 2.5, (c) => c.arc(x, y, 23 + Math.sin(tick * 0.09) * 1.5, 0, 7));
@@ -196,7 +220,7 @@ export function portrait(canvas, kind) {
 
 // A finished works as it looks from above the water: the same tin, gone dim and green.
 export function sunkenPicture(works) {
-  const size = 480;
+  const size = 320;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const c = canvas.getContext("2d");

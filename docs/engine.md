@@ -21,3 +21,6 @@ Read this before writing engine code. Check anything uncertain against the docum
 ## Gotchas
 
 Add one line each time something behaves differently than expected: what happened, and what to do instead.
+
+- Headless Chromium paints in software, so a frame time that includes a readback says little about a phone. Profile the script time instead; it was under 1 ms a frame in the `crowd` checkpoint.
+- HTML buttons fire between ticks, and `game.events` is cleared at the start of each tick. Anything a button causes goes in `game.queued`, or sound and effects never see it.

@@ -96,6 +96,11 @@ function paintBackdrop(view) {
     const x = side < 0 ? -16 : 416;
     if (x > left && x < right) tuft(x - side * edge(y + side * 70, 8) * 0.9, y + wobble(y) * 20, 18, "#2f5d46");
   }
+  // Dry land, where a wide window shows any.
+  for (let y = top; y < bottom; y += 64) for (let x = left + 20; x < right; x += 78) {
+    const [px, py] = [x + wobble(x + y * 3) * 30, y + wobble(y - x) * 26];
+    if (px < -62 || px > 462) tuft(px, py, 9 + Math.abs(wobble(px)) * 9, Math.abs(wobble(py)) > 0.5 ? "#2f5d46" : "#2a5441");
+  }
   // Lily pads in the corners, where nobody casts.
   const pad = (x, y, r, turn, flower) => {
     shape(s, "rgba(2,12,16,.3)", ellipse(x + 4, y + 7, r, r * 0.92), 0);
@@ -366,7 +371,8 @@ function paintLesson(c, view, game) {
   c.fillStyle = "rgba(4,16,20,.62)";
   c.beginPath();
   c.rect(view.left - 5, view.top - 5, view.right - view.left + 10, view.bottom - view.top + 10);
-  c.arc(hand.x, hand.y, RULES.reach, 0, 7, true);
+  c.moveTo(hand.x + RULES.reach, hand.y);
+  c.arc(hand.x, hand.y, RULES.reach, 0, TAU, true);
   c.fill("evenodd");
   c.globalAlpha = 0.35;
   line(c, COLORS.cream, 7, (c) => c.arc(hand.x, hand.y, RULES.reach, 0, 7));
@@ -556,8 +562,7 @@ export function draw(view, game) {
     if (up) shape(c, "rgba(2,12,16,.4)", ellipse(caught.x, caught.y, lengthOf(caught) * 0.4, 7), 0);
     fishFromAbove(c, { ...caught, y: caught.y - up * 34, swim: caught.swim + up * 4 }, 1);
   }
-  const { water, shore } = view.backdrop;
-  void water;
+  const { shore } = view.backdrop;
   c.save();
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.drawImage(shore, 0, 0, canvas.width, canvas.height);

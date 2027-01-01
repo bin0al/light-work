@@ -46,16 +46,29 @@ export function mix(a, b, t) {
   const [from, to] = [read(a), read(b)];
   return `rgb(${from.map((v, i) => Math.round(v + (to[i] - v) * t)).join(",")})`;
 }
+// One soft dot per color, painted once. Building gradients every frame is slow on phones.
+const dots = new Map();
+function dotOf(color) {
+  if (!dots.has(color)) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    const c = canvas.getContext("2d");
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, color);
+    g.addColorStop(1, `${color}00`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+    dots.set(color, canvas);
+  }
+  return dots.get(color);
+}
 export function glow(c, x, y, r, color, alpha) {
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, color);
-  g.addColorStop(1, "rgba(0,0,0,0)");
-  c.save();
-  c.globalAlpha *= alpha;
+  const [oldAlpha, oldMode] = [c.globalAlpha, c.globalCompositeOperation];
+  c.globalAlpha = oldAlpha * alpha;
   c.globalCompositeOperation = "lighter";
-  c.fillStyle = g;
-  c.fillRect(x - r, y - r, r * 2, r * 2);
-  c.restore();
+  c.drawImage(dotOf(color), x - r, y - r, r * 2, r * 2);
+  c.globalAlpha = oldAlpha;
+  c.globalCompositeOperation = oldMode;
 }
 export function text(c, words, x, y, size, color = COLORS.cream, align = "center", outline = true) {
   c.font = `700 ${size}px ui-rounded, "Trebuchet MS", "Segoe UI", sans-serif`;
@@ -69,4 +82,20 @@ export function text(c, words, x, y, size, color = COLORS.cream, align = "center
   }
   c.fillStyle = color;
   c.fillText(words, x, y);
+}
+
+// Draws something that never changes from a picture of itself. `half` is its reach from 0,0.
+const pictures = new Map();
+export function baked(c, name, half, paint) {
+  if (!pictures.has(name)) {
+    const canvas = document.createElement("canvas");
+    const scale = 3;
+    canvas.width = canvas.height = half * 2 * scale;
+    const own = canvas.getContext("2d");
+    own.scale(scale, scale);
+    own.translate(half, half);
+    paint(own);
+    pictures.set(name, canvas);
+  }
+  c.drawImage(pictures.get(name), -half, -half, half * 2, half * 2);
 }

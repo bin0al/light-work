@@ -63,6 +63,7 @@ export function keyed(ui, event) {
     }
     if (code === "Enter" || code === "Space") return event.repeat || purchase(ui), true;
   }
+  if (ui.panel === "journal" && code.startsWith("Arrow")) $("fish").scrollBy({ top: code === "ArrowDown" ? 130 : code === "ArrowUp" ? -130 : 0 });
   return ["Tab", "Space", "Enter", "ArrowUp", "ArrowDown"].includes(code);
 }
 
