@@ -523,3 +523,12 @@ test("whether there's room doesn't depend on where the drawer is pulled, or on h
   }
   assert.ok(fits && full, `${fits} with room, ${full} without`);
 });
+
+test("a pond run by hands goes on buying, teaching and sinking after a reload", () => {
+  const { game } = unpack(readFileSync(new URL("fixtures/save-milestone-3-crew.json", import.meta.url), "utf8"));
+  const sunk = game.sunk.length;
+  const events = rest(game, 60 * 60 * 6);
+  assert.ok(events.some((event) => event.type === "pulled" && event.who !== "player"));
+  assert.ok(events.some((event) => event.type === "schooled" && event.who !== "player"));
+  assert.ok(game.sunk.length >= sunk + 2, `${sunk} -> ${game.sunk.length}`);
+});

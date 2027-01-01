@@ -11,7 +11,7 @@ const KEY = "light-work/save";
 const browser = await chromium.launch();
 let bad = 0;
 const check = (name, ok, more = "") => (console.log(`${ok ? "ok  " : "FAIL"} ${name} ${more}`), (bad += !ok));
-for (const name of ["save-first", "save-milestone-1", "save-milestone-2-heap", "save-milestone-2-rod"]) {
+for (const name of ["save-first", "save-milestone-1", "save-milestone-2-heap", "save-milestone-2-rod", "save-milestone-3-crew"]) {
   const page = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
   const problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));

@@ -33,3 +33,6 @@ Add one line each time something behaves differently than expected: what happene
 - Floating things are spaced by `apart` in `works.js`: bodies may overlap by a few units, handles never. Anything that places things has to ask it, or the nudge in `settle` moves them out of a hand's reach a second later.
 - A group can look finished while part of its order is still to come. `groups` joins things with the same `set` and waits for orders still open on a box.
 - The wait before a hand sinks something starts over when the game is loaded, because groups aren't saved.
+- `view.tick` counts game ticks, and a slow phone runs two or more for each picture. Anything in drawing code that should happen "every so many ticks" has to compare against when it last happened, never use `% n`.
+- `layOut` in `src/sim/room.js` must give the same yes or no wherever it's asked from, because a "no" is remembered until something on the pond moves.
+- After any change to where things are placed, run `play sim --bot crew --runs 6`. Each seed sets the crew up differently, and a jam only shows up after ten minutes or more.
