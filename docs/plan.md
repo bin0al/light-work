@@ -20,13 +20,11 @@ Checks:
 - [ ] Fishing still plays and pays exactly as it did
 - [ ] A day-one save loads, with everything in it still working
 
-State: not started.
+State: built, under review.
 
-Next step: ask how milestone 1 felt, then design the new contraptions against the existing ones.
+Useful: `play goto` takes start, shop, saved, chores, hands, counter (one of each new contraption, trays loaded), rod (two hands by the jetty), ready, sunk, deep, crowd, heap (24 parts, all running) or rich (everything affordable). `play goto busiest` opens the fullest pond of the last `play sim` run. `play start --size 360x640` sets the window. `play state` lists each thing's links and how much castable water is covered. A checkpoint name in `playtest/begin` opens every session there, for blind testers. Two agents can't share one folder's session, so give one of them a clone. `node tools/check-real.mjs` plays in real time with touch and keys; `node tools/check-live.mjs` checks the published page; `node tools/compose.mjs 3 --kinds mill,stamp,horn` searches for the best layout and shows what the rules reward. Bots: angler, holder, steady, small, big, five (the best five-part works), heap (grows to fill the pond). Real saves from milestone 1 are in `tests/fixtures/`.
 
-Useful: `play goto` takes start, shop, saved, chores, hands, ready, sunk, deep or crowd. `play start --size 360x640` sets the window. A checkpoint name in `playtest/begin` opens every session there, for blind testers. Two agents can't share one folder's session, so give one of them a clone. `node tools/check-real.mjs` plays in real time with touch and keys; `node tools/check-live.mjs` checks the published page. Bots: angler, holder, steady, small, big.
-
-Known: sound has never been heard by anyone, and it hasn't run on a real phone. At 360x640 a two-line hint can cover the top row.
+Known: sound has never been heard by anyone, and it hasn't run on a real phone.
 
 ## Next
 

@@ -138,7 +138,7 @@ function hintFor(ui, game, keyboard) {
   const { rod, total } = fishing;
   const tips = (game.tips ||= {});
   const has = (kind) => works.things.find((thing) => thing.kind === kind);
-  if (lesson?.rod) return game.tips.rod ? "It's watching." : "It's watching you fish. Tap it to stop.";
+  if (lesson?.rod) return game.tips.rod ? "It's watching." : keyboard ? "It's watching you fish. Tab, then Space to stop." : "It's watching you fish. Tap it to stop.";
   if (lesson) return lesson.started ? (lesson.idle > 30 ? "Anything else?" : "It's watching.") : keyboard ? "Show it: Tab to a handle, hold Space." : "Show it. Work any handle in the light.";
   if (rod.state === "fight" && !handOnRod(game)) {
     if (rod.tension > 0.86 && total < 12) return "Let go! Let it run.";

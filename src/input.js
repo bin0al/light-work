@@ -73,6 +73,7 @@ function places(game) {
     if (thing.kind === "hand" && !lesson) list.push({ id: thing.id, part: "glove", x: thing.x - 20, y: thing.y, r: 17 });
     list.push({ id: thing.id, part: "handle", ...handle });
   }
+  if (lesson?.rod) return [{ id: teacher.id, part: "glove", x: teacher.x - 20, y: teacher.y, r: 17 }];
   if (teacher && !lesson.started && rodInReach(teacher)) list.push({ id: "rod", part: "rod", ...ROD });
   if (!lesson) for (const group of readyGroups(game)) list.push({ id: `lamp${group.key}`, part: "lamp", ...group.lamp, r: 24 });
   return list.sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x);
@@ -98,7 +99,7 @@ function cycle(input, game, step) {
   // Still choosing, so the lesson shouldn't end.
   if (game.lesson) game.lesson.idle = Math.min(game.lesson.idle, 30);
 }
-export const focusPlace = (input, game) => (input.focus && places(game).find(same(input.focus))) || null;
+export const focusPlace = (input, game) => (input.focus?.id === "rod" && game.lesson ? { id: "rod", part: "rod", ...ROD } : null) || (input.focus && places(game).find(same(input.focus))) || null;
 
 export function readPointers(input, game) {
   const pointers = [];
@@ -114,7 +115,7 @@ export function readPointers(input, game) {
   const press = keys.has("Space") || keys.has("Enter");
   const across = (keys.has("ArrowRight") || keys.has("KeyD") ? 1 : 0) - (keys.has("ArrowLeft") || keys.has("KeyA") ? 1 : 0);
   const along = (keys.has("ArrowDown") || keys.has("KeyS") ? 1 : 0) - (keys.has("ArrowUp") || keys.has("KeyW") ? 1 : 0);
-  if (game.lesson?.rod && input.focus && input.work > 1) input.focus = null;
+  if (game.lesson?.rod && input.focus?.id === "rod" && input.work > 1) input.focus = null;
   const focus = rod.state === "fight" && !handOnRod(game) ? null : focusPlace(input, game);
   const focused = focus?.part === "handle" ? find(game.works, focus.id) : null;
   const flicking = focused && handleOf(focused).type === "flick" ? focused : null;

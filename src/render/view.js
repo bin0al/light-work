@@ -156,6 +156,22 @@ function paintSurface(c, view) {
 // Each works settles in its own place on the bottom. What you see is mostly the
 // light of the strokes it was taught, still being made.
 const pictures = new WeakMap();
+// The deep moves slowly, so it's painted small and only every third tick, then laid
+// down in one piece. The softness suits it, and a full pond stays quick on a phone.
+const DEEP = { left: -20, top: 60, width: 440, height: 540, scale: 1.25 };
+function drawDeep(c, view, game) {
+  view.deep ||= Object.assign(document.createElement("canvas"), { width: DEEP.width * DEEP.scale, height: DEEP.height * DEEP.scale });
+  const stamp = `${Math.floor(view.tick / 3)} ${game.sunk.length}`;
+  if (view.deepStamp !== stamp || view.deepOf !== game) {
+    [view.deepStamp, view.deepOf] = [stamp, game];
+    const own = view.deep.getContext("2d");
+    own.setTransform(1, 0, 0, 1, 0, 0);
+    own.clearRect(0, 0, view.deep.width, view.deep.height);
+    own.setTransform(DEEP.scale, 0, 0, DEEP.scale, -DEEP.left * DEEP.scale, -DEEP.top * DEEP.scale);
+    paintSunk(own, view, game);
+  }
+  c.drawImage(view.deep, DEEP.left, DEEP.top, DEEP.width, DEEP.height);
+}
 function paintSunk(c, view, game) {
   const { sunk } = game;
   const t = view.tick;
@@ -404,7 +420,8 @@ const pushOf = (game, thing) => (game.push?.key.split(",").includes(String(thing
 function paintLanterns(c, view, game) {
   for (const group of readyGroups(game)) {
     const beat = Math.sin(view.tick * 0.07);
-    for (const thing of group.things) glow(c, thing.x, thing.y, 70, COLORS.lamp, (0.2 + beat * 0.04) * Math.min(1, 7 / group.things.length));
+    // A big works has lamps enough of its own.
+    if (group.things.length < 12) for (const thing of group.things) glow(c, thing.x, thing.y, 70, COLORS.lamp, 0.2 + beat * 0.04);
     const share = pushOf(game, group.things[0]);
     const { x } = group.lamp;
     const y = group.lamp.y + beat * 2 * (1 - share);
@@ -593,7 +610,7 @@ export function draw(view, game) {
   c.drawImage(view.backdrop.water, 0, 0);
   frame(view, c);
   if (view.shake > 0.3) c.translate(Math.sin(t * 2.1) * view.shake * 0.6, Math.cos(t * 2.7) * view.shake * 0.6);
-  paintSunk(c, view, game);
+  if (game.sunk.length) drawDeep(c, view, game);
   for (const fish of fishing.fish) if (!["fight", "landing"].includes(fish.mode)) fishFromAbove(c, fish, fish.mode === "nibble" || fish.mode === "bite" ? 0.55 : 0.26);
   paintSurface(c, view);
   for (const one of view.rings) {
