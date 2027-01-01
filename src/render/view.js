@@ -1,15 +1,16 @@
 // Draws one frame. Reads the game, never changes it. Effects are fed by game.events.
 import { FISH } from "../data/fish.js";
-import { RULES } from "../data/things.js";
+import { RULES, THINGS } from "../data/things.js";
 import { money } from "../format.js";
 import { HOME, lengthOf, tipOf } from "../sim/fishing.js";
+import { lampHand, partPrice, preview, setPrice } from "../sim/crew.js";
 import { PUSH, readyGroups } from "../sim/game.js";
 import { handOnRod } from "../sim/rodhand.js";
 import { find, handleOf, inReach, isTended, landingOf, links, plain, ROD, rodInReach } from "../sim/works.js";
 import { box, circle, COLORS, ellipse, glow, INK, line, mix, poly, shape, shine, text } from "./ink.js";
 import { paintLights, paintMedallion } from "./deep.js";
 import { fishFromAbove, fishFromSide } from "./fish.js";
-import { arm, drawThing, minnow, sunkenPicture } from "./things.js";
+import { arm, drawThing, ghost, knob, minnow, pen, sunkenPicture } from "./things.js";
 
 const WIDTH = 400;
 const HEIGHT = 720;
@@ -17,7 +18,7 @@ const TAU = Math.PI * 2;
 const wobble = (i) => Math.sin(i * 12.9898) * 43758.5453 % 1;
 
 export function createView(canvas) {
-  return { canvas, c: canvas.getContext("2d"), scale: 1, x: 0, y: 0, tick: 0, rings: [], drops: [], pops: [], card: null, shake: 0, flash: 0, backdrop: null, catLook: 0, busy: 0, purr: 0, line: [], cursor: null };
+  return { canvas, c: canvas.getContext("2d"), scale: 1, x: 0, y: 0, tick: 0, rings: [], drops: [], pops: [], card: null, shake: 0, flash: 0, backdrop: null, catLook: 0, busy: 0, purr: 0, line: [], cursor: null, landings: [], chalk: [] };
 }
 
 export function resize(view) {
@@ -456,7 +457,55 @@ function paintLesson(c, view, game) {
     c.globalAlpha = lesson.open?.target === thing.id ? 1 : 0.5 + 0.3 * Math.sin(view.tick * 0.1);
     line(c, COLORS.cream, 2.5, (c) => c.arc(handle.x, handle.y, handle.r + 5, 0, 7));
   }
+  // A lamp can be shown to a hand like any handle.
+  for (const { lamp } of readyGroups(game)) if (Math.hypot(lamp.x - hand.x, lamp.y - hand.y) <= RULES.lampReach) (glow(c, lamp.x, lamp.y, 60, COLORS.lamp, 0.5), line(c, COLORS.cream, 3, (c) => c.arc(lamp.x, lamp.y, 34, 0, 7)));
   c.restore();
+}
+
+// What a drawer or a pen is being pulled toward, and what letting go there would do.
+function paintCarried(c, view, game, tended) {
+  for (const tool of game.works.things) {
+    if (!tool.reachTo) continue;
+    const { x, y } = tool.reachTo;
+    const handle = handleOf(tool);
+    const mine = tool.holder === "player";
+    if (mine) {
+      if (!view.plan || view.tick % 4 === 0) view.plan = preview(game, tool) || {};
+      const { from, parts, next, price, why } = view.plan;
+      for (const { id } of from || []) {
+        const thing = find(game.works, id);
+        if (thing) line(c, COLORS.cream, 3, (c) => c.arc(thing.x, thing.y, 36, 0, 7));
+      }
+      if (parts) parts.forEach((part, i) => {
+        if (next !== null && i < next) return;
+        c.globalAlpha = next === null ? 0.5 : i === next ? 0.8 : 0.22;
+        ghost(c, part.kind, part.x, part.y);
+        c.globalAlpha = 1;
+      });
+      if (parts && next !== null) line(c, COLORS.cream, 2.5, (c) => c.arc(parts[next].x, parts[next].y, 40, 0, 7));
+      if (view.plan.price !== undefined || why) view.label = { words: why || money(price), x: clampTo(x, 60, 340), y: y - 58 };
+    }
+    const cord = (c) => (c.moveTo(handle.x, handle.y), c.quadraticCurveTo((handle.x + x) / 2, (handle.y + y) / 2 + 22, x, y));
+    line(c, INK, 7, cord);
+    line(c, COLORS.cream, 3.5, cord);
+    c.save();
+    c.translate(x, y);
+    (tool.kind === "box" ? knob : pen)(c, tended.get(tool.id));
+    c.restore();
+  }
+}
+const clampTo = (value, low, high) => Math.max(low, Math.min(high, value));
+// What's next in the lid, what it costs, and why it's waiting.
+function paintTool(c, view, game, thing) {
+  let words = thing.note;
+  if (thing.kind === "box") {
+    const plan = thing.lap || (game.sunk.length && { parts: [...game.sunk.at(-1).things].sort((a, b) => a.id - b.id), next: 0 });
+    if (plan) {
+      ghost(c, plan.parts[plan.next].kind, thing.x, thing.y - 15, 0.27);
+      words ||= money(partPrice(game, plan.parts, plan.next));
+    }
+  } else if (thing.kind === "ditto" && thing.pattern) words ||= money(setPrice(game, thing.pattern));
+  if (words) text(c, words, thing.x, thing.y + 41, 12, COLORS.cream);
 }
 
 // How far under the player has pushed a thing's works, from 0 to 1.
@@ -473,8 +522,12 @@ function paintLanterns(c, view, game) {
     c.save();
     c.translate(x, y);
     c.scale(1 - share * 0.16, 1 - share * 0.16);
-    shape(c, COLORS.lamp, circle(0, 0, 24), 3);
-    line(c, INK, 4, (c) => (c.moveTo(0, -11), c.lineTo(0, 9), c.moveTo(-8, 2), c.lineTo(0, 10), c.lineTo(8, 2)));
+    // Its rim is brass until a hand sees to it. One that's been told to stay shows two bars.
+    const wanted = group.kept || !lampHand(game, group);
+    shape(c, wanted ? COLORS.brass : COLORS.tin, circle(0, 0, 27), 3);
+    shape(c, COLORS.lamp, circle(0, 0, 20), 2.4);
+    if (group.kept) line(c, INK, 5, (c) => (c.moveTo(-5, -7), c.lineTo(-5, 7), c.moveTo(5, -7), c.lineTo(5, 7)));
+    else line(c, INK, 4, (c) => (c.moveTo(0, -10), c.lineTo(0, 8), c.moveTo(-7, 2), c.lineTo(0, 9), c.lineTo(7, 2)));
     c.restore();
     if (share > 0) {
       line(c, INK, 9, (c) => c.arc(x, y, 34, 0, TAU));
@@ -592,7 +645,13 @@ export function feed(view, game) {
     else if (type === "ownkey") pop(view, "can't reach its own key", x, y - 42, 13);
     else if (type === "learned") (ring(view, x, y, 80, 0.8), pop(view, "got it", x, y - 42, 15));
     else if (type === "ready") ring(view, x, y, 130, 0.9);
-    else if (type === "bought") view.landing = { x, y, in: 50 };
+    else if (type === "bought") view.landings.push({ x, y, in: 50 });
+    else if (type === "refused") event.who === "player" && pop(view, event.why, x, y - 44, 15);
+    else if (type === "rung") ring(view, x, y, 74, 0.5);
+    else if (type === "schooled") (ring(view, x, y, 70, 0.8), pop(view, "got it", x, y - 42, 15), view.chalk.push({ ...event, age: 0 }));
+    else if (type === "dittoed") (ring(view, x, y, 120, 0.9), pop(view, "ditto", x, y - 20, 22));
+    else if (type === "kept") pop(view, "stays up", x, y - 34, 15);
+    else if (type === "unkept") pop(view, "may sink", x, y - 34, 15);
     else if (type === "sank") {
       view.shake = 6;
       for (let i = 0; i < 5; i++) ring(view, x, y, 90 + i * 50, 1 - i * 0.14, i * 10);
@@ -631,11 +690,14 @@ export function tickView(view, game) {
     if (rod.state === "wait" && view.card.until - view.card.age > 18) view.card.until = view.card.age + 18;
     if (view.card.age >= view.card.until) view.card = null;
   }
-  if (view.landing && --view.landing.in <= 0) {
-    splash(view, view.landing.x, view.landing.y, 18, 1.5);
-    ring(view, view.landing.x, view.landing.y, 96, 1);
-    view.landing = null;
+  for (const landing of view.landings) if (--landing.in <= 0) {
+    splash(view, landing.x, landing.y, 18, 1.5);
+    ring(view, landing.x, landing.y, 96, 1);
   }
+  view.landings = view.landings.filter((landing) => landing.in > 0);
+  for (const one of view.chalk) one.age++;
+  view.chalk = view.chalk.filter((one) => one.age < 44);
+  if (!game.works.things.some((thing) => thing.reachTo && thing.holder === "player")) view.plan = null;
   // Now and then a bubble brings up what the bottom has earned.
   if (game.sunk.length && view.tick % 150 === 0) {
     const works = game.sunk[Math.floor(view.tick / 150) % game.sunk.length];
@@ -684,6 +746,7 @@ export function draw(view, game) {
     c.translate(-thing.x, -thing.y);
     drawThing(c, thing, tended.get(thing.id), t);
     c.restore();
+    if (THINGS[thing.kind].tool && !thing.arrive) paintTool(c, view, game, thing);
   }
   // Whatever is flying passes over everything.
   for (const good of works.goods) if (good.air && !good.wait) {
@@ -704,6 +767,15 @@ export function draw(view, game) {
   c.restore();
   for (const thing of works.things) if (thing.kind === "hand" && thing.id !== game.lesson?.hand && !thing.arrive && !thing.fishing) arm(c, thing, t);
   paintLanterns(c, view, game);
+  view.label = null;
+  paintCarried(c, view, game, tended);
+  // A lesson on its way across the pond, as a squiggle of chalk.
+  for (const one of view.chalk) {
+    const u = one.age / 44;
+    const [cx, cy] = [one.fromX + (one.x - one.fromX) * u, one.fromY + (one.y - one.fromY) * u - Math.sin(u * Math.PI) * 50];
+    line(c, INK, 7, (c) => c.arc(cx, cy, 9, u * 9, u * 9 + 5));
+    line(c, "#ffffff", 3.5, (c) => c.arc(cx, cy, 9, u * 9, u * 9 + 5));
+  }
   paintAngler(c, view, game);
   for (const thing of afloat) if (thing.dragged) {
     c.save();
@@ -748,6 +820,7 @@ export function draw(view, game) {
     arm(c, view.finger && lesson.started ? { ...hand, hx: view.finger.x, hy: view.finger.y, gripping: lesson.open, tape: {}, spring: 1 } : hand, t);
   }
   paintFocus(c, view);
+  if (view.label) text(c, view.label.words, view.label.x, view.label.y, 17);
   for (const one of view.pops) {
     const u = one.age / one.long;
     c.globalAlpha = Math.min(1, (1 - u) * 2.4);

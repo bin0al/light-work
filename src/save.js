@@ -16,15 +16,17 @@ export function unpack(text) {
   if (!(saved.version >= 1 && saved.version <= VERSION)) return null;
   const game = { ...createGame(1), ...saved.game, pointers: {}, events: [], queued: [], groups: [], lesson: null, push: null, carry: null };
   game.works.events = [];
+  game.works.orders = [];
   game.works.multiplier = multiplierOf(game);
   game.works.goods = game.works.goods.map((good) => ({ ...plain(good.value), ...good }));
   for (const thing of game.works.things) {
     if (thing.glide) Object.assign(thing, thing.glide);
-    Object.assign(thing, { glide: null, holder: null, dragged: false, boxed: false, lifting: 0, pull: 0, press: 0, trail: null, held: 0, flashes: 0, rubX: 0, rubY: 0 });
+    Object.assign(thing, { glide: null, holder: null, dragged: false, boxed: false, lifting: 0, pull: 0, press: 0, trail: null, reachTo: null, held: 0, flashes: 0, rubX: 0, rubY: 0 });
     thing.tray = thing.tray.map((good) => (typeof good === "number" ? { ...plain(good), stamped: thing.kind === "horn" } : good));
     if (thing.kind === "hand") {
       thing.gripping = null;
       thing.fishing = false;
+      thing.lamp = thing.onLamp = null;
       if (thing.pausedTape) ((thing.tape = thing.pausedTape), delete thing.pausedTape);
       // Saves from the first day didn't record what each touch achieved.
       if (thing.tape) thing.tape.worked ||= Object.fromEntries(thing.tape.touches.map((touch) => [touch.target, true]));

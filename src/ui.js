@@ -1,6 +1,6 @@
 // The HTML layer: money, hints, the tackle box and the journal.
 import { FISH } from "./data/fish.js";
-import { THINGS } from "./data/things.js";
+import { RULES, THINGS } from "./data/things.js";
 import { money } from "./format.js";
 import { fishFromSide } from "./render/fish.js";
 import { portrait } from "./render/things.js";
@@ -144,7 +144,7 @@ function hintFor(ui, game, keyboard, finger) {
   if (lesson?.rod) return game.tips.rod ? "It's watching." : keyboard ? "It's watching you fish. Tab, then Space to stop." : "It's watching you fish. Tap it to stop.";
   const pupil = lesson && works.things.find((thing) => thing.id === lesson.hand);
   if (pupil && !lesson.started && !rodInReach(pupil) && !works.things.some((thing) => inReach(pupil, thing))) return keyboard ? "Nothing in its reach. Arrows move it closer." : "Nothing in its reach. Drag it closer to something.";
-  if (lesson) return lesson.started ? (lesson.idle > 30 ? "Anything else?" : "It's watching.") : keyboard ? "Show it: Tab to a handle or the rod, hold Space." : rodInReach(pupil) ? "Show it a handle, or your rod." : "Show it. Work any handle in the light.";
+  if (lesson) return lesson.started ? (lesson.idle > 30 ? "Anything else?" : "It's watching.") : keyboard ? "Show it: Tab to a handle or the rod, hold Space." : rodInReach(pupil) && !tips.rod ? "Show it a handle, or your rod." : "Show it. Work any brass in the light.";
   if (rod.state === "fight" && !handOnRod(game)) {
     if (rod.tension > 0.86 && total < 12) return "Let go! Let it run.";
     if (total < 1) return keyboard ? "Hold Space to reel." : "Hold to reel it in.";
@@ -164,6 +164,12 @@ function hintFor(ui, game, keyboard, finger) {
   const hands = works.things.filter((thing) => thing.kind === "hand");
   if (!hasRoom(game) && !readyGroups(game).length && (!has("mill") || hands.length < 2)) return keyboard ? "The pond is full. Delete puts something back." : "The pond is full. Drag something onto the tackle box to put it back.";
   if (hands.length && !tips.learned) return keyboard ? "Tab to the glove and press Space." : "Tap the glove. It wants to be shown something.";
+  if (has("box") && !tips.pulled) return keyboard ? "Hold Space on the drawer, arrows aim, let go." : "Pull the drawer out and let go over open water.";
+  if (has("school") && !tips.rung && hands.some((hand) => !hand.tape)) return keyboard ? "Hold Space on the bell. Blank hands are listening." : "Swing the bell. Blank hands are listening.";
+  if (has("ditto") && !tips.dittoed) return keyboard ? "Hold Space on the pen, arrows aim, let go over a works." : "Drag the pen onto a works and let go.";
+  const keeper = hands.find((hand) => hand.tape?.up && hand.tape.touches.some((touch) => touch.target === "lamp"));
+  if (keeper && tips.lamp && !tips.kept && game.push?.by) return "To keep one up, tap its lamp.";
+  if (!tips.lamp && game.sunk.length && readyGroups(game).some(({ lamp }) => hands.some((hand) => !hand.tape && Math.hypot(hand.x - lamp.x, hand.y - lamp.y) <= RULES.lampReach))) return "A lamp has a brass rim. A hand can hold it, too.";
   if (!tips.wound && hands.some((hand) => hand.tape && hand.spring <= 0)) return "It ran down. Turn the key on its back.";
   if (!game.sunk.length && readyGroups(game).length) return "Nothing here needs you. Hold the lamp to sink it. It will keep earning.";
   if (game.sunk.length === 1 && game.sunk[0].t < 900) return `Still earning down there. What you float next earns ×${works.multiplier}, and costs more.`;
@@ -178,6 +184,9 @@ export function learnTips(game) {
   for (const event of game.events) {
     if (["milled", "stamped", "tooted", "learned", "washed", "flung", "copied"].includes(event.type) && (event.who === "player" || event.type === "learned")) tips[event.type] = (tips[event.type] || 0) + 1;
     if (event.type === "picked") tips.picked = 1;
+    if (["pulled", "rung", "dittoed"].includes(event.type)) tips[event.type] = 1;
+    if (event.type === "learned" && game.works.things.some((thing) => thing.id === event.id && thing.tape?.touches.some((touch) => touch.target === "lamp"))) tips.lamp = 1;
+    if (event.type === "kept") tips.kept = 1;
     if (event.type === "putback") tips.putback = 1;
     if (event.type === "learned" && game.works.things.some((thing) => thing.id === event.id && thing.tape?.rod)) tips.rod = 1;
     if (event.type === "wound" && event.who === "player") tips.wound = (tips.wound || 0) + 1;

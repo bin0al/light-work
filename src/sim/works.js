@@ -5,11 +5,12 @@ import { clamp, distance, turnTo } from "./rng.js";
 
 const TAU = Math.PI * 2;
 const PULL_FULL = 52;
+export const TOUCH = 8; // how far two floating things may overlap. Their corners are rounder than that.
 export const POND = { left: 46, right: 354, top: 118, bottom: 520 };
 export const ROD = { x: 206, y: 580, r: 50 }; // where a hand takes hold of the rod
 
 export function createWorks(multiplier = 1) {
-  return { things: [], goods: [], nextId: 1, multiplier, sold: 0, events: [], tick: 0 };
+  return { things: [], goods: [], nextId: 1, multiplier, sold: 0, events: [], orders: [], tick: 0 };
 }
 
 export function addThing(works, kind, x, y) {
@@ -25,6 +26,17 @@ export function handleOf(thing) {
   return { x: thing.x + handle.x, y: thing.y + handle.y, r: handle.r, type: handle.type };
 }
 
+// A gesture that was called off leaves nothing half done.
+export const calm = () => ({ pull: 0, trail: null, flashes: 0, reachTo: null });
+
+// Two things float side by side without covering each other, and without a thumb on one
+// handle ever landing on the other.
+export function apart(a, b) {
+  if (distance(a.x, a.y, b.x, b.y) < THINGS[a.kind].radius + THINGS[b.kind].radius - TOUCH) return false;
+  const [one, two] = [handleOf(a), handleOf(b)];
+  return distance(one.x, one.y, two.x, two.y) >= one.r + two.r;
+}
+
 // ---- Working a handle -------------------------------------------------------
 
 export function grab(works, thing, who, x, y) {
@@ -38,7 +50,8 @@ export function grab(works, thing, who, x, y) {
   if (handle.type === "press") {
     thing.press = 1;
     fire(works, thing, who);
-  } else if (handle.type === "scrub") Object.assign(thing, { far: [[x, 0], [y, 0]], rubX: 0, rubY: 0 });
+  } else if (handle.type === "carry") thing.reachTo = { x, y };
+  else if (handle.type === "scrub") Object.assign(thing, { far: [[x, 0], [y, 0]], rubX: 0, rubY: 0 });
   else if (handle.type === "flick") thing.trail = [[x, y]];
   else if (handle.type === "hold") Object.assign(thing, { press: 1, held: 0, flashes: 0 });
   return true;
@@ -55,6 +68,7 @@ export function move(works, thing, who, x, y) {
     thing.pullAngle = Math.atan2(y - thing.gripY, x - thing.gripX);
     return 0;
   }
+  if (handle.type === "carry") return ((thing.reachTo = { x, y }), 0);
   if (handle.type === "scrub") return (scrub(works, thing, who, x, y), 0);
   if (handle.type === "flick") {
     thing.trail.push([x, y]);
@@ -90,6 +104,15 @@ export function letGo(works, thing, who) {
     // A little slack, because recordings are rounded.
     if (thing.pull >= PULL_FULL - 0.5) fire(works, thing, who);
     thing.pull = 0;
+  } else if (thing.reachTo) {
+    const { x, y } = thing.reachTo;
+    const handle = handleOf(thing);
+    if (distance(x, y, handle.x, handle.y) >= RULES.carry) {
+      thing.fired = works.tick;
+      thing.rest = 0;
+      works.orders.push({ id: thing.id, who, x, y });
+    }
+    thing.reachTo = null;
   } else if (thing.trail) {
     const aim = throwOf(thing.trail);
     if (aim) ((thing.aim = aim), fire(works, thing, who));
@@ -150,6 +173,9 @@ function fire(works, thing, who) {
   if (kind === "hand") {
     thing.spring = Math.min(RULES.springMax, thing.spring + RULES.springPerTurn / 4);
     works.events.push({ type: "wound", ...at });
+  } else if (kind === "school") {
+    works.events.push({ type: "rung", ...at });
+    works.orders.push({ id: thing.id, who });
   } else if (kind === "mill") {
     works.events.push({ type: "milled", ...at });
     send(works, thing, [plain(THINGS.mill.value * works.multiplier)]);
@@ -307,7 +333,8 @@ export const inReach = (hand, thing) => {
 // Turns what the player just did into a loop. Each touch is stored relative to
 // the handle it touched, so things can be moved without spoiling the lesson.
 export function finishTape(works, hand, touches) {
-  const real = touches.filter((touch) => touch.points.length);
+  // A lamp that was let go of too soon isn't worth repeating.
+  const real = touches.filter((touch) => touch.points.length && (touch.target !== "lamp" || touch.worked));
   if (!real.length) return false;
   const start = real[0].start;
   const last = real[real.length - 1];
@@ -320,11 +347,13 @@ export function finishTape(works, hand, touches) {
   for (const touch of real) if (touch.turned) turns[touch.target] = (turns[touch.target] || 0) + touch.turned / TAU;
   hand.tape = {
     length: end - start + Math.round(clamp(gap / 7, 10, 36)),
-    touches: real.map((touch) => ({ target: touch.target, start: touch.start - start, points: touch.points.map(([x, y]) => [round(x), round(y)]) })),
+    touches: real.map((touch) => ({ target: touch.target, start: touch.start - start, ...(touch.at && { at: touch.at.map(round) }), points: touch.points.map(([x, y]) => [round(x), round(y)]) })),
     turns,
     // Handles that really did their job during the lesson. A tap on a cord isn't a pull.
     worked: Object.fromEntries(real.filter((touch) => touch.worked).map((touch) => [touch.target, true])),
   };
+  // Its work is up here, so up here is where it stays.
+  if (real.some((touch) => touch.target === "lamp" || THINGS[find(works, touch.target)?.kind]?.tool)) hand.tape.up = true;
   for (const touch of real) {
     const thing = find(works, touch.target);
     if (thing) thing.owner = hand.id;
@@ -339,6 +368,11 @@ export function finishTape(works, hand, touches) {
 export function tapeAt(works, hand, t) {
   const { touches, length } = hand.tape;
   const place = (touch, index) => {
+    if (touch.target === "lamp") {
+      // With no lamp to hold, it feels about where the last one was.
+      const at = hand.lamp || { x: hand.x + touch.at[0], y: hand.y + touch.at[1] };
+      return [at.x + touch.points[index][0], at.y + touch.points[index][1]];
+    }
     const thing = find(works, touch.target);
     if (!thing) return [hand.x - 20, hand.y];
     const handle = handleOf(thing);
@@ -387,6 +421,15 @@ function runHand(works, hand) {
   hand.spring = Math.max(0, hand.spring - 1 / 60);
   if (hand.spring === 0) works.events.push({ type: "rundown", id: hand.id, x: hand.x, y: hand.y });
   const now = tapeAt(works, hand, hand.t);
+  hand.onLamp = null;
+  if (now.touch?.target === "lamp") {
+    drop();
+    drift(now.x, now.y, 0.4);
+    // crew.js decides whether holding it there does anything.
+    if (hand.lamp) hand.onLamp = { key: hand.lamp.key, of: now.touch.points.length };
+    hand.t = (hand.t + 1) % hand.tape.length;
+    return;
+  }
   const target = now.touch && find(works, now.touch.target);
   const able = target && target.owner === hand.id && inReach(hand, target);
   if (hand.gripping && (!able || hand.gripping !== target.id || hand.touch !== now.touch.start)) drop();
@@ -419,18 +462,32 @@ export function isTended(works, thing) {
   return Math.abs(owner.tape.turns[thing.id] || 0) > 0.2;
 }
 
-// Groups things joined by a hand or by goods. A group is ready when nothing in it needs the player.
+// Whatever works on the pond itself stays up: the tools, and the hands on them, on a lamp or on the rod.
+export const staysUp = (thing) => Boolean(THINGS[thing.kind].tool || thing.tape?.up || thing.tape?.rod);
+// Pairs of things joined by a hand.
+function held(works) {
+  const pairs = [];
+  for (const thing of works.things) {
+    // Whoever winds a hand that stays up can go down without it.
+    const owner = thing.owner && find(works, thing.owner);
+    if (!owner?.tape || !inReach(owner, thing) || thing.tape?.rod || (staysUp(thing) && !staysUp(owner))) continue;
+    pairs.push([thing, owner]);
+  }
+  return pairs;
+}
+// Groups things joined by a hand or by goods, or ordered as one works. A group is ready when
+// nothing in it needs the player and nothing in it is still to come.
 export function groups(works) {
   const parent = new Map(works.things.map((thing) => [thing.id, thing.id]));
   const top = (id) => (parent.get(id) === id ? id : top(parent.get(id)));
   const join = (a, b) => parent.set(top(a), top(b));
   for (const { from, to } of links(works)) join(from.id, to.id);
-  for (const thing of works.things) {
-    // A hand on the rod stays up with it, whoever winds it.
-    if (thing.tape?.rod) continue;
-    const owner = thing.owner && find(works, thing.owner);
-    if (owner?.tape && inReach(owner, thing)) join(thing.id, owner.id);
-  }
+  for (const [thing, owner] of held(works)) join(thing.id, owner.id);
+  const sets = new Map();
+  for (const { id, set } of works.things) if (set) sets.has(set) ? join(id, sets.get(set)) : sets.set(set, id);
+  const coming = new Set(works.things.map((thing) => thing.lap?.set));
+  // Something looked after by a hand that stays up would be lost without it.
+  const free = (thing) => !staysUp(thing) && isTended(works, thing) && !staysUp(find(works, thing.owner));
   const found = new Map();
   for (const thing of works.things) {
     const id = top(thing.id);
@@ -443,21 +500,24 @@ export function groups(works) {
     x: things.reduce((sum, thing) => sum + thing.x, 0) / things.length,
     y: things.reduce((sum, thing) => sum + thing.y, 0) / things.length,
     // Without a mill there's nothing to certify or sell, however well it's all looked after.
-    ready: things.some((thing) => thing.kind === "mill") && things.some((thing) => thing.kind === "hand") && things.every((thing) => isTended(works, thing)),
+    ready: things.some((thing) => thing.kind === "mill") && things.some((thing) => thing.kind === "hand") && things.every(free) && !things.some((thing) => thing.set && coming.has(thing.set)),
   }));
 }
 
-// Where a finished group's lamp floats: as near its middle as it can be without covering a handle.
-export function lampFor(works, group) {
+// Where a finished group's lamp floats: as near its middle as it can be without covering a
+// handle, and rather on the side where a hand that holds lamps can get at it.
+export function lampFor(works, group, lamps = []) {
   let best = null;
+  const keepers = works.things.filter((thing) => thing.tape?.up && thing.tape.touches.some((touch) => touch.target === "lamp"));
   for (let y = POND.top - 10; y <= POND.bottom + 30; y += 8) {
     for (let x = POND.left - 10; x <= POND.right + 10; x += 8) {
       const clear = works.things.every((thing) => {
         const handle = handleOf(thing);
         return distance(x, y, handle.x, handle.y) > handle.r + 32 && (thing.kind !== "hand" || distance(x, y, thing.x - 20, thing.y) > 46);
       });
-      const gap = distance(x, y, group.x, group.y);
-      if (clear && (!best || gap < best.gap)) best = { x, y, gap };
+      const near = !keepers.length || keepers.some((hand) => distance(x, y, hand.x, hand.y) < RULES.lampReach - 6);
+      const gap = distance(x, y, group.x, group.y) + (near ? 0 : 80);
+      if (clear && lamps.every((lamp) => distance(x, y, lamp.x, lamp.y) > 58) && (!best || gap < best.gap)) best = { x, y, gap };
     }
   }
   return best || { x: group.x, y: group.y };
@@ -506,7 +566,7 @@ function openWater(works, thing, x, y, far) {
       if (spot.x < POND.left || spot.x > POND.right || spot.y < POND.top || spot.y > POND.bottom) continue;
       const clear = works.things.every((other) => {
         const at = other.glide || other;
-        return other === thing || distance(spot.x, spot.y, at.x, at.y) >= THINGS[other.kind].radius + THINGS[thing.kind].radius - 8;
+        return other === thing || apart({ kind: thing.kind, ...spot }, { kind: other.kind, x: at.x, y: at.y });
       });
       if (clear) return spot;
     }
@@ -528,6 +588,12 @@ export function putDown(works, thing, from) {
   under.glide = { ...from };
 }
 
+// Something delivered where there's no room slides to the nearest open water.
+export function makeRoom(works, thing) {
+  const under = works.things.some((other) => other !== thing && !apart(thing, other));
+  if (under) thing.glide = openWater(works, thing, thing.x, thing.y, 520);
+}
+
 // Floating things nudge each other apart, and come to rest. `loose` is the tick a thing was last put down.
 function settle(works) {
   const { things } = works;
@@ -546,10 +612,10 @@ function settle(works) {
       if (a.dragged || b.dragged || a.glide || b.glide) continue;
       const room = THINGS[a.kind].radius + THINGS[b.kind].radius;
       const gap = distance(a.x, a.y, b.x, b.y);
-      if (gap >= room - 0.5) continue;
+      if (gap >= room || apart(a, b)) continue;
       if (gap < room - 16) (a.loose > b.loose ? a : b).covered = true;
       const angle = gap > 0.01 ? Math.atan2(b.y - a.y, b.x - a.x) : i + j;
-      const push = Math.min(4, (room - gap) * 0.25 + 0.2);
+      const push = Math.min(4, Math.max(0, room - TOUCH - gap) * 0.25 + 0.2);
       // Whatever was just put down makes way. What was already there stays put.
       const [moveA, moveB] = a.loose === b.loose ? [0.5, 0.5] : a.loose > b.loose ? [1, 0] : [0, 1];
       a.x -= Math.cos(angle) * push * moveA * 2;

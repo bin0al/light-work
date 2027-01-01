@@ -16,6 +16,7 @@ export function stroke(type, turns = 1) {
   if (type === "scrub") return { points: Array.from({ length: turns * 9 + 5 }, (_, i) => [0, Math.sin((i / 18) * Math.PI * 2) * 15]), turned: 0, worked: true };
   if (type === "hold") return { points: Array(turns * 50 + 2).fill([0, 0]), turned: 0, worked: true };
   if (type === "press") return { points: Array(8).fill([0, 0]), turned: 0, worked: true };
+  if (type === "carry") return { points: Array.from({ length: 22 }, (_, i) => [turns[0] * Math.min(1, i / 16), turns[1] * Math.min(1, i / 16)]), turned: 0, worked: true };
   if (type === "pull") return { points: Array.from({ length: 20 }, (_, i) => [0, Math.min(56, i * 3.6)]), turned: 0, worked: true };
   const radius = type === "key" ? 13 : 20;
   const ticks = Math.round(turns * 32);
@@ -25,8 +26,14 @@ export function stroke(type, turns = 1) {
 export function teach(game, hand, plan) {
   let start = 0;
   const touches = plan.map(([target, turns]) => {
+    if (target === "lamp") {
+      const touch = { target, start, at: turns, points: Array(56).fill([0, 0]), worked: true };
+      start += touch.points.length + 12;
+      return touch;
+    }
     const thing = find(game.works, target.id);
-    const touch = { target: thing.id, start, ...(Array.isArray(turns) ? throwTo(...turns) : stroke(handleOf(thing).type, turns)) };
+    const way = handleOf(thing).type === "flick" ? throwTo : null;
+    const touch = { target: thing.id, start, ...(way ? throwTo(...turns) : stroke(handleOf(thing).type, turns)) };
     start += touch.points.length + 12;
     return touch;
   });
@@ -130,6 +137,29 @@ export const CHECKPOINTS = {
     CHECKPOINTS.deep(game);
     game.bought = { mill: 1, stamp: 1, hand: 1, horn: 1, laundry: 1, exporter: 1, copier: 1 };
     game.money = 1e15;
+  },
+  // One works sunk, one finished, and everything that works the pond, waiting to be used.
+  yard: (game) => {
+    CHECKPOINTS.sunk(game);
+    closed(game);
+    put(game, "box", 70, 440);
+    put(game, "school", 165, 500);
+    put(game, "ditto", 340, 440);
+    put(game, "hand", 200, 420);
+    put(game, "hand", 262, 455);
+    game.money = 90000;
+  },
+  // Two hands that wind each other: one buys and teaches, the other holds the lamps.
+  crew: (game) => {
+    CHECKPOINTS.heap(game);
+    sink(game, readyGroups(game)[0]);
+    closed(game);
+    sink(game, readyGroups(game)[0]);
+    const tools = [put(game, "box", 60, 430), put(game, "school", 60, 510)];
+    const [a, b] = [put(game, "hand", 135, 490), put(game, "hand", 200, 450)];
+    teach(game, a, [[tools[0], [150, -110]], [tools[1], 3], [b, 2.2]]);
+    teach(game, b, [["lamp", [0, -80]], [a, 1.8]]);
+    game.money = 1e12;
   },
   // Two hands by the jetty, where the rod is in reach.
   rod: (game) => {

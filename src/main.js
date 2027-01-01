@@ -3,6 +3,7 @@ import { createInput, focusPlace, readPointers } from "./input.js";
 import { createView, draw, feed, resize, tickView } from "./render/view.js";
 import { forget, load, pack, rememberMuted, store, unpack, wasMuted } from "./save.js";
 import { checkpoint } from "./sim/checkpoints.js";
+import { lampHand } from "./sim/crew.js";
 import { coverage, createGame, sunkRate, tickGame } from "./sim/game.js";
 import { isTended, keptShare, links } from "./sim/works.js";
 import { createUi, drawUi, greet, keyed, learnTips, showMuted } from "./ui.js";
@@ -124,9 +125,12 @@ if (harness) {
           y: Math.round(thing.y),
           needsYou: !isTended(works, thing),
           tray: thing.tray.length,
-          ...(thing.kind === "hand" && { taught: thing.tape?.rod ? "rod" : Boolean(thing.tape), spring: round(thing.spring), kept: round(keptShare(works, thing)) }),
+          ...(thing.note && { says: thing.note }),
+          ...(thing.lap && { piecesLeft: thing.lap.parts.length - thing.lap.next }),
+          ...(thing.pattern && { copies: thing.pattern.length }),
+          ...(thing.kind === "hand" && { taught: thing.tape?.rod ? "rod" : thing.tape ? thing.tape.touches.map((touch) => (touch.target === "lamp" ? "lamp" : `${works.things.find((one) => one.id === touch.target)?.kind ?? "gone"}${touch.target}`)).join(" ") : false, spring: round(thing.spring), kept: round(keptShare(works, thing)) }),
         })),
-        ready: game.groups.filter((group) => group.ready).map((group) => ({ lampX: Math.round(group.lamp.x), lampY: Math.round(group.lamp.y), parts: group.things.length })),
+        ready: game.groups.filter((group) => group.ready).map((group) => ({ lampX: Math.round(group.lamp.x), lampY: Math.round(group.lamp.y), parts: group.things.length, heldBy: lampHand(game, group)?.id ?? null, kept: Boolean(group.kept) })),
         links: links(works).map(({ from, to, flies }) => `${from.kind}${from.id} ${flies ? "throws to" : "to"} ${to.kind}${to.id}`),
         covered: Math.round(coverage(game) * 100) / 100,
         sunk: game.sunk.map(({ parts, rate, things }) => ({ parts, rate: round(rate), made: things.map((thing) => thing.kind).sort().join(" ") })),

@@ -127,8 +127,8 @@ const routes = {
     return output.join("\n");
   },
   state: async () => JSON.stringify(await page.evaluate(() => window.__harness.state()), null, 2),
-  // "busiest" is the fullest pond of the last bot run. Everything else is built by checkpoints.js.
-  goto: ({ name }) => (name === "busiest" ? page.evaluate((text) => window.__harness.load(text), readFileSync(join(root, "playtest/busiest.json"), "utf8")) : page.evaluate((to) => window.__harness.goto(to), name)),
+  // "busiest" and "last" are the fullest and the final pond of the last bot run. Everything else is built by checkpoints.js.
+  goto: ({ name }) => (["busiest", "last"].includes(name) ? page.evaluate((text) => window.__harness.load(text), readFileSync(join(root, `playtest/${name}.json`), "utf8")) : page.evaluate((to) => window.__harness.goto(to), name)),
 };
 
 async function quit() {

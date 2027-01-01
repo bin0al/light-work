@@ -3,12 +3,15 @@
 //     steady: builds five-part works.   small: three parts.
 //   big: seven parts.   five: five parts, with the best there is to buy.
 //   heap: fills more of the pond each time, with everything in the tackle box.   idle: buys a mill and then only fishes.
+//   crew: starts at the heap checkpoint, sets two hands to buying, teaching and sinking, then lets go for good.
+//   ditto: from a new game, sinks two works, sets hands to copying a third and sinking, then lets go for good.
 import { coverage, createGame, buy, priceFor, readyGroups, sunkRate, tickGame } from "../../src/sim/game.js";
 import { RULES } from "../../src/data/things.js";
 import { handleOf, isTended, keptShare } from "../../src/sim/works.js";
 import { random } from "../../src/sim/rng.js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pack } from "../../src/save.js";
+import { checkpoint } from "../../src/sim/checkpoints.js";
 import { ROWS } from "../compose.mjs";
 
 // Found by tools/compose.mjs. Turned into a shopping list and a lesson for each hand.
@@ -27,6 +30,8 @@ function planFrom({ machines }) {
   });
   return { parts: all.map((one) => [one.kind, one.x, one.y]), lessons, first: {} };
 }
+// The best two rows can do. Low enough that a second one fits above it.
+const LOW = planFrom({ machines: [{ kind: "stamp", slot: 0, count: 1, hand: 0 }, { kind: "mill", slot: 1, count: 4, hand: 1 }, { kind: "laundry", slot: 2, count: 5, hand: 2 }, { kind: "exporter", slot: 3, count: 1, hand: 3, throwTo: 0 }] });
 const FOUND = JSON.parse(readFileSync(new URL("./plans.json", import.meta.url), "utf8")).map(planFrom);
 
 // A plan is a layout, in the order to buy it, and a lesson for each hand.
@@ -54,7 +59,7 @@ PLANS.five = [PLANS.steady, {
   first: { 2: [[0, 5], [1, 1]] },
 }];
 PLANS.heap = [PLANS.steady, PLANS.big, ...FOUND];
-const MINUTES = { five: 60, heap: 60, angler: 20, holder: 20, idle: 20, steady: 60, small: 60, big: 60 };
+const MINUTES = { crew: 90, ditto: 45, five: 60, heap: 60, angler: 20, holder: 20, idle: 20, steady: 60, small: 60, big: 60 };
 
 function* rest(ticks) {
   for (let i = 0; i < ticks; i++) yield null;
@@ -69,7 +74,9 @@ function* work(game, thing, turns = 1, mine = []) {
   const wobble = () => (random(bot) - 0.5) * 2;
   if (handle.type === "press") for (let i = 0; i < 6; i++) yield { x: handle.x, y: handle.y };
   else if (handle.type === "hold") for (let i = 0; i < turns * RULES.sweep + 3; i++) yield { x: handle.x + wobble(), y: handle.y + wobble() };
+  else if (handle.type === "scrub" && thing.kind === "school") for (let i = 0; i < turns * 13 + 9; i++) yield { x: handle.x + Math.sin((i / 26) * 6.283) * 15, y: handle.y + wobble() };
   else if (handle.type === "scrub") for (let i = 0; i < turns * 9 + 7; i++) yield { x: handle.x + wobble(), y: handle.y + Math.sin((i / 18) * 6.283) * 15 };
+  else if (handle.type === "carry") for (let i = 0; i < 26; i++) yield { x: handle.x + (Math.min(1, i / 20) * (turns.x - handle.x)), y: handle.y + Math.min(1, i / 20) * (turns.y - handle.y) };
   else if (handle.type === "flick") {
     const to = mine[turns.to] || { x: 200, y: 330 };
     for (let i = 0; i < 9; i++) yield { x: handle.x + (Math.max(0, i - 3) * (to.x - thing.x)) / 24, y: handle.y + (Math.max(0, i - 3) * (to.y - thing.y)) / 24 };
@@ -104,8 +111,8 @@ function* fishOnce(game, stubborn) {
   }
 }
 
-function* builder(game, plans) {
-  for (let round = 0; ; round++) {
+function* builder(game, plans, rounds = Infinity, { keep = false } = {}) {
+  for (let round = 0; round < rounds; round++) {
     const plan = Array.isArray(plans) ? plans[Math.min(round, plans.length - 1)] : plans;
     const mine = [];
     const taught = new Set();
@@ -117,7 +124,7 @@ function* builder(game, plans) {
       mine.push(thing);
       yield* rest(50);
       // Drag it into place by a spot that isn't its handle.
-      const grip = { mill: [-30, 0], stamp: [0, 30], horn: [-25, -15], hand: [-20, 0], laundry: [-33, 12], exporter: [-30, -22], copier: [-28, 24] }[kind];
+      const grip = { mill: [-30, 0], stamp: [0, 30], horn: [-25, -15], hand: [-20, 0], laundry: [-33, 12], exporter: [-30, -22], copier: [-28, 24], box: [-30, -24], school: [-31, 20], ditto: [-31, 24] }[kind];
       const from = { x: thing.x + grip[0], y: thing.y + grip[1] };
       for (let i = 0; i <= 24; i++) yield { x: from.x + ((x + grip[0] - from.x) * i) / 24, y: from.y + ((y + grip[1] - from.y) * i) / 24 };
       yield* rest(10);
@@ -133,12 +140,63 @@ function* builder(game, plans) {
       yield* rest(60);
       if (tries > 5) throw new Error(`Bot is stuck: works ${round + 1} never became ready: ${JSON.stringify(mine.map((t) => [t.kind, Math.round(t.x), Math.round(t.y), isTended(game.works, t), t.kind === "hand" ? [keptShare(game.works, t), t.tape?.touches.map((x) => x.target), t.tape?.length] : 0]))}`);
     }
+    if (keep && round === rounds - 1) return mine;
     const [group] = readyGroups(game);
     // Savor it before letting go.
     yield* rest(180);
     for (let i = 0; i < 70 && readyGroups(game).length; i++) yield group.lamp;
     yield* rest(120);
   }
+}
+// Buys something and drags it into place.
+function* fetch(game, kind, x, y) {
+  while (game.money < priceFor(game, kind)) yield* rest(60);
+  const thing = buy(game, kind);
+  yield* rest(50);
+  const grip = { box: [-30, -24], school: [-31, 20], ditto: [-31, 24], hand: [-20, 0] }[kind];
+  for (let i = 0; i <= 24; i++) yield { x: thing.x + ((x + grip[0] - thing.x) * i) / 24 + (grip[0] * (24 - i)) / 24, y: thing.y + ((y + grip[1] - thing.y) * i) / 24 + (grip[1] * (24 - i)) / 24 };
+  yield* rest(40);
+  return thing;
+}
+// Shows a hand a lamp, which sinks what's under it, and then the key that keeps its helper going.
+function* showLamp(game, hand, helper) {
+  yield* tap(hand.x - 21, hand.y);
+  yield* rest(20);
+  const near = readyGroups(game).map((group) => group.lamp).sort((a, b) => Math.hypot(a.x - hand.x, a.y - hand.y) - Math.hypot(b.x - hand.x, b.y - hand.y))[0];
+  if (!near || Math.hypot(near.x - hand.x, near.y - hand.y) > RULES.lampReach) throw new Error(`Bot's lamp hand at ${Math.round(hand.x)},${Math.round(hand.y)} can't reach a lamp: ${JSON.stringify(near)}`);
+  for (let i = 0; i < 58; i++) yield near;
+  yield* rest(9);
+  yield* work(game, helper, 2);
+  while (game.lesson) yield null;
+}
+function* crew(game) {
+  const [first] = readyGroups(game);
+  for (let i = 0; i < 70; i++) yield first.lamp;
+  yield* rest(120);
+  // The works the tackle box will go on making.
+  yield* builder(game, LOW, 1);
+  const school = yield* fetch(game, "school", 58, 516);
+  const box = yield* fetch(game, "box", 193, 516);
+  const buyer = yield* fetch(game, "hand", 125, 455);
+  const keeper = yield* fetch(game, "hand", 200, 420);
+  const spot = { x: 200, y: 318 };
+  do {
+    yield* work(game, box, spot);
+    yield* rest(30);
+  } while (box.lap || box.note);
+  while (!readyGroups(game).length) yield* work(game, school, 2);
+  const mine = [box, school, buyer, keeper];
+  yield* teach(game, mine, 2, [[0, spot], [1, 3], [3, 2]]);
+  yield* showLamp(game, keeper, buyer);
+}
+function* copycat(game) {
+  yield* builder(game, PLANS.five, 2);
+  const [mill] = yield* builder(game, PLANS.five[1], 1, { keep: true });
+  const ditto = yield* fetch(game, "ditto", 60, 490);
+  const copyist = yield* fetch(game, "hand", 138, 505);
+  const keeper = yield* fetch(game, "hand", 205, 430);
+  yield* teach(game, [ditto, copyist, keeper], 1, [[0, { x: mill.x - 20, y: mill.y }], [2, 2]]);
+  yield* showLamp(game, keeper, copyist);
 }
 function* teach(game, mine, index, lesson) {
   const hand = mine[index];
@@ -174,11 +232,19 @@ function* script(name, game) {
     buy(game, "mill");
     for (;;) yield* fishOnce(game);
   }
+  if (name === "crew" || name === "ditto") {
+    yield* name === "crew" ? crew(game) : copycat(game);
+    // From here on, nobody touches anything.
+    bot.off = true;
+    for (;;) yield null;
+  }
   yield* builder(game, PLANS[name]);
 }
 
 function playOne(name, seed, minutes) {
-  const game = createGame(seed);
+  const game = name === "crew" ? checkpoint("heap", seed) : createGame(seed);
+  const off = { at: null, sank: [], bought: 0, taught: 0, copied: 0, peak: 0, overHalf: 0 };
+  bot.off = false;
   game.tips = { milled: 1, stamped: 1, tooted: 1, learned: 1, wound: 1, washed: 1, flung: 1, copied: 1 };
   bot.seed = seed * 7919;
   const moves = script(name, game);
@@ -195,7 +261,22 @@ function playOne(name, seed, minutes) {
     const at = moves.next().value;
     const pointers = at ? [{ id: 1, ...at, down: true }] : last ? [{ id: 1, ...last, down: false }] : [];
     last = at || null;
+    if (bot.off && off.at !== null && pointers.length) throw new Error("The bot touched something after letting go");
     tickGame(game, pointers);
+    if (bot.off) {
+      off.at ??= Math.round(tick / 36) / 100;
+      for (const { type, by, who, parts } of game.events) {
+        if (type === "sank") off.sank.push({ at: Math.round(tick / 36) / 100, parts, by: `hand ${by}` });
+        if (type === "bought") off.bought++;
+        if (type === "schooled" && who !== "player") off.taught++;
+        if (type === "dittoed") off.copied++;
+      }
+      if (tick % 60 === 0) {
+        const now = coverage(game);
+        off.peak = Math.max(off.peak, Math.round(now * 100) / 100);
+        if (now >= 0.5) off.overHalf += 1;
+      }
+    }
     const now = Math.round(tick / 36) / 100;
     for (const event of game.events) {
       if (event.type === "bought" && !firsts[event.kind]) firsts[event.kind] = now;
@@ -203,7 +284,7 @@ function playOne(name, seed, minutes) {
       if (event.type === "sank") (sinks.push(now), works.push({ at: now, parts: event.parts, rate: event.rate, earned: game.earned.hands + game.earned.sunk }));
       if (["bought", "sank", "caught"].includes(event.type)) ((longest = Math.max(longest, tick - since)), (since = tick));
     }
-    if (tick % 300 === 0 && coverage(game) > busiest) {
+    if (tick % 300 === 0 && (name !== "crew" || bot.off) && coverage(game) > busiest) {
       busiest = coverage(game);
       crowd = pack(game);
     }
@@ -211,12 +292,11 @@ function playOne(name, seed, minutes) {
     if (!Number.isFinite(game.money)) throw new Error("Money stopped being a number");
   }
   const { fishing } = game;
-  // "play goto busiest" opens this pond.
-  if (crowd) {
-    const dir = new URL("../../playtest/", import.meta.url);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(new URL("busiest.json", dir), crowd);
-  }
+  // "play goto busiest" opens the fullest this pond ever was, and "play goto last" how it ended.
+  const dir = new URL("../../playtest/", import.meta.url);
+  mkdirSync(dir, { recursive: true });
+  if (crowd) writeFileSync(new URL("busiest.json", dir), crowd);
+  writeFileSync(new URL("last.json", dir), pack(game));
   return {
     seed,
     minutesTo: firsts,
@@ -224,6 +304,7 @@ function playOne(name, seed, minutes) {
     sinkCount: sinks.length,
     works: works.slice(0, 8),
     busiest: Math.round(busiest * 100) / 100,
+    ...(off.at !== null && { handsOff: off }),
     multiplier: game.works.multiplier,
     earned: game.earned.fishing + game.earned.hands + game.earned.sunk,
     fishingPerMinute: Math.round((game.earned.fishing / minutes) * 100) / 100,

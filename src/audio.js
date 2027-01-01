@@ -132,6 +132,12 @@ const sounds = {
   wound: (e) => tone(1500, { to: 1900, long: 0.03, loud: quiet(e, 0.06), type: "square", cut: 3000 }),
   rundown: () => [0, 1, 2].forEach((i) => tone(700 - i * 130, { to: 560 - i * 130, long: 0.1, loud: 0.07, wait: i * 0.12 })),
   bought: () => (pluck(4, { base: 330 }), pluck(7, { base: 330, wait: 0.08 }), sounds.splash({ cm: 20 })),
+  rung: (e) => [1, 2.76, 5.4].forEach((over, i) => tone(880 * over, { long: 0.7 - i * 0.18, loud: quiet(e, 0.14 / (i + 1)) })),
+  schooled: () => [3, 5, 7].forEach((step, i) => pluck(step, { base: 523, wait: 0.5 + i * 0.07, long: 0.3, loud: 0.07 })),
+  dittoed: () => [0, 2, 4, 0, 2, 4].forEach((step, i) => pluck(step, { base: 392, wait: i * 0.09 + (i > 2 ? 0.08 : 0), long: 0.3 })),
+  refused: (e) => e.who === "player" && tone(240, { to: 170, long: 0.14, loud: 0.12, type: "triangle" }),
+  kept: () => tone(520, { to: 700, long: 0.1, loud: 0.12, type: "triangle" }),
+  unkept: () => tone(700, { to: 480, long: 0.1, loud: 0.12, type: "triangle" }),
   putback: () => (tone(300, { to: 180, long: 0.12, loud: 0.22 }), pluck(3, { base: 330, wait: 0.07, long: 0.3 })),
   pushing: () => tone(196, { to: 110, long: 0.9, loud: 0.12, type: "triangle", attack: 0.05 }),
   cat: () => (tone(420, { to: 640, long: 0.16, loud: 0.1, type: "triangle", attack: 0.03 }), [0, 1, 2, 3, 4, 5].forEach((i) => tone(74, { to: 62, long: 0.07, loud: 0.12, type: "triangle", wait: 0.22 + i * 0.085 }))),
@@ -151,7 +157,7 @@ const sounds = {
 };
 const quiet = (event, loud) => (event.who === "player" ? loud : loud * 0.28);
 // The shortest gap between two of the same sound, so a busy pond never becomes a roar.
-const GAPS = { ratchet: 0.03, trayed: 0.07, sold: 0.09, milled: 0.05, stamped: 0.05, wound: 0.05, tooted: 0.08, washed: 0.06, landed: 0.07, copied: 0.1, flung: 0.1 };
+const GAPS = { ratchet: 0.03, trayed: 0.07, sold: 0.09, milled: 0.05, stamped: 0.05, wound: 0.05, tooted: 0.08, washed: 0.06, landed: 0.07, copied: 0.1, flung: 0.1, bought: 0.1, rung: 0.12 };
 
 export function play(events) {
   if (!audio || audio.context.state !== "running" || muted) return;

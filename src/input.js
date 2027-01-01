@@ -1,6 +1,6 @@
 // Turns fingers, the mouse and the keyboard into one list of pointers for the game.
 // With the keyboard, a stand-in finger works whatever has the focus.
-import { THINGS } from "./data/things.js";
+import { RULES, THINGS } from "./data/things.js";
 import { nudge, putBack, readyGroups } from "./sim/game.js";
 import { find, handleOf, inReach, landingOf, plain, ROD, rodInReach } from "./sim/works.js";
 import { handOnRod } from "./sim/rodhand.js";
@@ -78,7 +78,7 @@ function places(game) {
   if (lesson?.rod) return [{ id: teacher.id, part: "glove", x: teacher.x - 20, y: teacher.y, r: 17 }];
   if (teacher && !lesson.started && rodInReach(teacher)) list.push({ id: "rod", part: "rod", ...ROD });
   const glove = teacher && !lesson.started && { id: teacher.id, part: "glove", x: teacher.x - 20, y: teacher.y, r: 17 };
-  if (!lesson) for (const group of readyGroups(game)) list.push({ id: `lamp${group.key}`, part: "lamp", ...group.lamp, r: 24 });
+  for (const group of readyGroups(game)) if (!lesson || Math.hypot(group.lamp.x - teacher.x, group.lamp.y - teacher.y) <= RULES.lampReach) list.push({ id: `lamp${group.key}`, part: "lamp", ...group.lamp, r: 24 });
   list.sort((a, b) => Math.round(a.y / 60) - Math.round(b.y / 60) || a.x - b.x);
   // The hand being taught comes first: it can still be moved, or excused.
   return glove ? [glove, ...list] : list;
@@ -142,7 +142,16 @@ export function readPointers(input, game) {
         const r = type === "key" ? 12 : 20;
         [x, y] = [x + Math.cos(angle) * r, y + Math.sin(angle) * r];
       } else if (type === "pull") y += Math.min(58, input.work * 3);
+      else if (type === "scrub" && find(game.works, focus.id).kind === "school") x += Math.sin((input.work * Math.PI * 2) / 26) * 15;
       else if (type === "scrub") y += Math.sin((input.work * Math.PI * 2) / 18) * 15;
+      else if (type === "carry") {
+        // The arrows carry it. It has to be let go of somewhere, so it sets off on its own.
+        if (!input.work) input.out = { x: 0, y: -60 };
+        input.out.x = clamp(input.out.x + across * 4, -x, 400 - x);
+        input.out.y = clamp(input.out.y + along * 4, 90 - y, 560 - y);
+        const share = Math.min(1, input.work / 8);
+        [x, y] = [x + input.out.x * share, y + input.out.y * share];
+      }
     }
     input.work++;
     input.last = { x, y };
