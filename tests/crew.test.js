@@ -2,11 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { THINGS } from "../src/data/things.js";
 import { pack, unpack } from "../src/save.js";
 import { checkpoint, teach } from "../src/sim/checkpoints.js";
-import { preview, setPrice } from "../src/sim/crew.js";
+import { preview, setPrice, tickLampHands } from "../src/sim/crew.js";
 import { priceFor, putBack, readyGroups, sink, sunkRate, tickGame } from "../src/sim/game.js";
-import { addThing, find, handleOf, isTended, keptShare, links, measure } from "../src/sim/works.js";
+import { addThing, find, handleOf, inReach, isTended, keptShare, links, measure } from "../src/sim/works.js";
 
 const press = (game, at, down = true) => tickGame(game, [{ id: 1, ...at, down }]);
 const rest = (game, ticks) => {
@@ -176,7 +177,7 @@ test("the largest works is copied whole, and a full pond says there's no room", 
   const count = game.works.things.length;
   const mill = of(game, "mill")[0];
   const events = carry(game, ditto, { x: mill.x - 20, y: mill.y });
-  assert.equal(events.find((event) => event.type === "refused").why, "no room");
+  assert.equal(events.find((event) => event.type === "refused").why, "only 2 more will float");
   assert.equal(game.works.things.length, count);
   assert.ok(ditto.pattern.length > 12, `${ditto.pattern.length} parts remembered`);
 });
@@ -358,4 +359,79 @@ test("a copy leaves the minnows around it on their way, when there's room to", (
       for (const path of before) assert.ok(after.includes(path), `${at}: ${path} still goes there`);
     }
   }
+});
+
+test("with part of an order here, the bell never says something's missing that isn't", () => {
+  const game = yard();
+  const [box] = of(game, "box");
+  const [school] = of(game, "school");
+  for (let i = 0; i < 4; i++) carry(game, box, { x: 130, y: 400 });
+  rest(game, 90);
+  swing(game, school, 1);
+  const said = /no idle (.*) in reach/.exec(school.note)?.[1];
+  const near = (hand) => game.works.things.filter((thing) => thing !== hand && !find(game.works, thing.owner)?.tape && inReach(hand, thing)).map((thing) => THINGS[thing.kind].name);
+  const pupil = of(game, "hand").find((hand) => hand.was);
+  assert.ok(pupil.tape || (said && !near(pupil).includes(said)), school.note);
+});
+
+test("the last piece of an order can come from the shop, and the bell still teaches the set", () => {
+  const game = yard();
+  sink(game, readyGroups(game)[0]);
+  game.works.things = game.works.things.filter((thing) => thing.kind !== "hand");
+  const [box] = of(game, "box");
+  const [school] = of(game, "school");
+  for (let i = 0; i < 4; i++) carry(game, box, { x: 210, y: 240 });
+  rest(game, 60);
+  const last = game.sunk.at(-1).things.toSorted((a, b) => a.id - b.id)[4];
+  const place = box.lap.parts[4];
+  assert.equal(last.kind, "hand");
+  assert.ok(putBack(game, box.id));
+  addThing(game.works, "hand", place.x, place.y);
+  rest(game, 60);
+  swing(game, school, 4);
+  assert.ok(of(game, "hand").every((hand) => hand.tape), school.note);
+  rest(game, 60 * 10);
+  assert.ok(readyGroups(game).length, "and it all runs by itself");
+});
+
+test("a full pond says how much more will float", () => {
+  const game = yard();
+  for (let i = 0; game.works.things.length < 21; i++) addThing(game.works, "stamp", 60 + (i % 4) * 90, 140 + Math.floor(i / 4) * 90);
+  const [box] = of(game, "box");
+  carry(game, box, { x: 210, y: 240 });
+  assert.equal(box.note, "only 3 more will float");
+});
+
+test("repeating a big works makes things dearer by less than it earns, and repeating a small one doesn't", () => {
+  const dearer = (parts, again) => {
+    const game = checkpoint("start", 1);
+    game.sunk = Array.from({ length: 12 }, () => ({ parts, ...(again && { again }) }));
+    const now = priceFor(game, "mill", 0);
+    game.sunk.push({ parts, ...(again && { again }) });
+    return priceFor(game, "mill", 0) / now;
+  };
+  assert.ok(dearer(10, true) < 10 && dearer(8, true) < 8);
+  assert.ok(dearer(5, true) > 5 && dearer(3, true) > 3);
+  assert.ok(dearer(10) > 10, "a new one is as dear as ever");
+});
+
+test("a hand goes to the lamp that has waited longest, not the nearest", () => {
+  const game = checkpoint("crew", 1);
+  rest(game, 20);
+  const keeper = of(game, "hand").find((hand) => hand.tape?.touches.some((touch) => touch.target === "lamp"));
+  const [x, y] = keeper.tape.touches.find((touch) => touch.target === "lamp").at;
+  const lamp = (dx, since, key) => ({ key, ready: true, since, things: [], lamp: { x: keeper.x + x + dx, y: keeper.y + y } });
+  game.groups = [lamp(0, game.tick, "near"), lamp(40, game.tick - 5000, "waiting")];
+  tickLampHands(game);
+  assert.equal(keeper.lamp.key, "waiting");
+});
+
+test("a pond that has sunk thousands of works still counts", () => {
+  const game = yard();
+  for (let i = 0; i < 3000; i++) game.sunk.push({ ...game.sunk[0], things: [], again: true, parts: 24, t: 0 });
+  game.money = 1e299;
+  sink(game, readyGroups(game)[0]);
+  rest(game, 300);
+  assert.ok(Number.isFinite(game.money) && Number.isFinite(sunkRate(game)) && Number.isFinite(priceFor(game, "copier")));
+  assert.ok(Number.isFinite(unpack(pack(game)).game.money));
 });
